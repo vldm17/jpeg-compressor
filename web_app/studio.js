@@ -1,0 +1,671 @@
+const $ = id => document.getElementById(id);
+const theme = $('theme');
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  theme.setAttribute('aria-pressed', dark);
+  theme.textContent = dark ? 'Тёмная' : 'Светлая';
+  themeMeta.content = dark ? '#101713' : '#f5f8f4';
+}
+setTheme(document.documentElement.dataset.theme === 'dark');
+theme.onclick = () => {
+  setTheme(document.documentElement.dataset.theme !== 'dark');
+  try { localStorage.setItem('jpeg-theme', document.documentElement.dataset.theme); } catch {}
+};
+
+const ranges = [
+  ['quality', 'Качество', 0, 100, 70, '%', 'compression'],
+  ['scale', 'Масштаб', 1, 100, 100, '%', 'compression'],
+  ['passes', 'Проходы JPEG', 1, 16, 1, '×', 'effect'],
+  ['block', 'Блоки пикселей', 1, 40, 1, ' px', 'effect'],
+  ['chroma', 'Сдвиг красного и синего', -32, 32, 0, ' px', 'effect'],
+  ['saturation', 'Насыщенность', 0, 300, 100, '%', 'effect'],
+  ['contrast', 'Контраст', 0, 300, 100, '%', 'effect'],
+  ['grain', 'Зерно', 0, 100, 0, '%', 'extra'],
+  ['lines', 'Строчные полосы', 0, 100, 0, '%', 'extra'],
+  ['jitter', 'Сдвиг строк', 0, 64, 0, ' px', 'extra']
+];
+for (const [id, label, min, max, value, unit, group] of ranges) {
+  const row = document.createElement('label');
+  row.className = 'range';
+  row.htmlFor = id;
+  row.append(label);
+  const output = document.createElement('output');
+  const input = document.createElement('input');
+  input.id = id;
+  input.type = 'range';
+  Object.assign(input, { min, max, value });
+  row.append(output, input);
+  $(group + '-ranges').append(row);
+  const show = () => updateRange(input, output, unit);
+  input.addEventListener('input', () => { show(); settingsChanged(true); });
+  input.addEventListener('change', () => { show(); liveAdjustment = false; requestRender(0); });
+  show();
+}
+function updateRange(input, output, unit) {
+  const fill = (input.value - input.min) / (input.max - input.min) * 100;
+  input.style.setProperty('--fill', fill + '%');
+  output.value = input.value + unit;
+}
+function setRange(id, value) {
+  const range = ranges.find(item => item[0] === id);
+  const input = $(id);
+  input.value = value;
+  updateRange(input, input.previousElementSibling, range[5]);
+}
+function settings() {
+  const values = Object.fromEntries(ranges.map(([id]) => [id, Number($(id).value)]));
+  return { ...values, restore: $('restore').checked, format: $('format').value };
+}
+
+const originalImg = $('original-image');
+const resultImg = $('result-image');
+const frame = $('frame');
+const scene = $('scene');
+const divider = $('divider');
+const viewButtons = [...document.querySelectorAll('button[data-view]')];
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const labels = { jpeg: 'JPEG', png: 'PNG', webp: 'WebP' };
+const formatNumber = new Intl.NumberFormat('ru', { maximumFractionDigits: 1 });
+const formatBytes = size => size < 1024 ? size + ' Б'
+  : size < 1048576 ? formatNumber.format(size / 1024) + ' КБ'
+    : formatNumber.format(size / 1048576) + ' МБ';
+
+let source = null;
+let originalURL = null;
+let result = null;
+let analysis = null;
+let revision = 0;
+let loading = 0;
+let activeTab = 'compress';
+let fullView = false;
+let liveAdjustment = false;
+let view = 'vertical';
+let split = .5;
+let spaceHeld = false;
+let queueTimer;
+let queued = false;
+let busy = false;
+let intent = null;
+let jobId = 0;
+let taskId = 0;
+let worker;
+let sentSource;
+let fallback;
+let currentJob;
+let workerURL;
+
+function canvasOf(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+async function decodeImage(blob) {
+  if (typeof createImageBitmap === 'function') return createImageBitmap(blob);
+  const url = URL.createObjectURL(blob);
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function initWorker() {
+  if (!window.Worker || !window.OffscreenCanvas || !window.createImageBitmap) return;
+  try {
+    const code = createEngine.toString() + '\n(' + workerMain.toString() + ')();';
+    workerURL = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    worker = new Worker(workerURL);
+    worker.onmessage = ({ data }) => {
+      if (!currentJob) return;
+      const { resolve, reject } = currentJob;
+      currentJob = null;
+      if (data.error) reject(new Error(data.error));
+      else resolve(data.result);
+    };
+    worker.onerror = event => {
+      event.preventDefault();
+      worker.terminate();
+      worker = null;
+      URL.revokeObjectURL(workerURL);
+      workerURL = null;
+      if (currentJob) {
+        const { job, id, resolve, reject } = currentJob;
+        currentJob = null;
+        runFallback(job, id).then(resolve, reject);
+      }
+    };
+  } catch {
+    if (workerURL) URL.revokeObjectURL(workerURL);
+  }
+}
+function runFallback(job, id) {
+  fallback ||= createEngine(canvasOf, decodeImage);
+  return fallback(job, () => {
+    if (taskId !== id) throw new Error('cancelled');
+  });
+}
+function execute(job) {
+  const id = taskId = ++jobId;
+  if (!worker) return runFallback(job, id);
+  const file = sentSource === job.file ? null : job.file;
+  sentSource = job.file;
+  return new Promise((resolve, reject) => {
+    currentJob = { id, job, resolve, reject };
+    worker.postMessage({ id, job: { ...job, file } });
+  });
+}
+function cancelRender() {
+  if (!taskId) return;
+  worker?.postMessage({ cancel: taskId });
+  taskId = 0;
+}
+initWorker();
+
+function report(message, error = false) {
+  $('status').textContent = message;
+  $('status').dataset.error = error;
+}
+function needsAnalysis() {
+  return view === 'heatmap' || activeTab === 'metrics';
+}
+function clearAnalysis() {
+  if (analysis) URL.revokeObjectURL(analysis.url);
+  analysis = null;
+  for (const id of ['psnr', 'rmse', 'size', 'time']) $('metric-' + id).textContent = '—';
+  $('metric-note').textContent = '';
+}
+function syncActions() {
+  const format = $('format').value;
+  $('quality').disabled = format === 'png' && Number($('passes').value) === 1;
+  $('find-quality').disabled = !source || format === 'png' || Boolean(intent);
+  $('save-file').disabled = !source || Boolean(intent);
+  $('metrics-heat').disabled = !source;
+  $('loupe-toggle').disabled = !source;
+  $('target-hint').hidden = format !== 'png';
+  $('target-hint').textContent = format === 'png' ? 'Подбор доступен для JPEG и WebP.' : '';
+  const factor = $('restore').checked ? 1 : Number($('scale').value) / 100;
+  $('full-view').hidden = !source || Math.round(Math.max(source.width, source.height) * factor) <= 1152;
+  $('full-view').setAttribute('aria-pressed', fullView);
+}
+function settingsChanged(adjusting) {
+  liveAdjustment = adjusting === true;
+  revision++;
+  intent = null;
+  cancelRender();
+  clearAnalysis();
+  syncActions();
+  refreshView();
+  if (source) report('Настройки изменены');
+  requestRender(115);
+}
+function requestRender(delay = 0) {
+  if (!source) return;
+  clearTimeout(queueTimer);
+  queued = true;
+  queueTimer = setTimeout(() => {
+    queueTimer = null;
+    drain();
+  }, delay);
+}
+function applyResult(rendered, config, version) {
+  const previous = result;
+  result = { ...rendered, version, format: config.format, url: URL.createObjectURL(rendered.blob) };
+  inspectedResult.src = result.url;
+  $('stat-result').textContent = formatBytes(rendered.blob.size);
+  $('result-size-label').textContent = rendered.exact ? 'Результат' : 'Предпросмотр';
+  const difference = (rendered.blob.size / source.file.size - 1) * 100;
+  $('stat-change').textContent = rendered.exact
+    ? (difference > 0 ? '+' : '') + formatNumber.format(difference) + '%' : '—';
+  refreshView();
+  if (previous) URL.revokeObjectURL(previous.url);
+}
+function reportResult(rendered) {
+  const size = rendered.width + ' × ' + rendered.height + ' px';
+  report(rendered.exact ? 'Готово · ' + size + ' · ' + rendered.elapsed + ' мс'
+    : 'Предпросмотр ' + rendered.sampleWidth + ' × ' + rendered.sampleHeight + ' px · экспорт ' + size);
+}
+function applyAnalysis(measured) {
+  clearAnalysis();
+  analysis = { url: URL.createObjectURL(measured.blob) };
+  $('metric-psnr').textContent = Number.isFinite(measured.psnr) ? measured.psnr.toFixed(1) + ' дБ' : '∞ дБ';
+  $('metric-rmse').textContent = measured.rmse.toFixed(2);
+  $('metric-size').textContent = measured.w + ' × ' + measured.h;
+  $('metric-time').textContent = measured.elapsed + ' мс';
+  $('metric-note').textContent = result.exact && measured.w === result.width && measured.h === result.height
+    ? '' : 'Метрики рассчитаны по уменьшенной копии.';
+  refreshView();
+}
+function save(rendered, config) {
+  const extension = config.format === 'jpeg' ? 'jpg' : config.format;
+  const name = source.file.name.replace(/\.[^./]+$/, '') || 'image';
+  const url = URL.createObjectURL(rendered.blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name + (config.format === 'png' ? '' : '_q' + config.quality) + '.' + extension;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function drain() {
+  if (busy || !queued || queueTimer !== null || !source) return;
+  queued = false;
+  busy = true;
+  const version = revision;
+  const file = source.file;
+  const config = settings();
+  const action = intent;
+  const stillCurrent = () => revision === version && source?.file === file;
+  try {
+    if (action?.kind === 'fit') {
+      report('Подбор качества под лимит…');
+      const fitted = await execute({ kind: 'fit', file, settings: config, full: true, target: action.target });
+      if (!stillCurrent()) return;
+      setRange('quality', fitted.quality);
+      fullView = !$('full-view').hidden;
+      clearAnalysis();
+      applyResult(fitted, config, version);
+      report(fitted.hit
+        ? 'Качество ' + fitted.quality + '% · ' + formatBytes(fitted.blob.size)
+        : 'Лимит недостижим с текущими настройками · ' + formatBytes(fitted.blob.size), !fitted.hit);
+    } else if (action?.kind === 'download') {
+      report('Подготовка файла…');
+      const rendered = result?.version === version && result.exact
+        ? result : await execute({ kind: 'render', file, settings: config, full: true });
+      if (!stillCurrent()) return;
+      if (result !== rendered) {
+        fullView = !$('full-view').hidden;
+        clearAnalysis();
+        applyResult(rendered, config, version);
+      }
+      save(rendered, config);
+      report('Файл подготовлен · ' + formatBytes(rendered.blob.size));
+    } else if (result?.version !== version || (fullView && !result.exact)) {
+      report(fullView ? 'Обработка в полном разрешении…' : 'Обработка изображения…');
+      const rendered = await execute({
+        kind: 'render', file, settings: config,
+        full: fullView && !liveAdjustment
+      });
+      if (!stillCurrent()) return;
+      clearAnalysis();
+      applyResult(rendered, config, version);
+      reportResult(rendered);
+    }
+    if (stillCurrent() && needsAnalysis() && !liveAdjustment && !analysis && result) {
+      const measured = await execute({ kind: 'analyze', file, blob: result.blob });
+      if (stillCurrent()) applyAnalysis(measured);
+    }
+  } catch (error) {
+    if (stillCurrent() && error.message !== 'cancelled') report(error.message || 'Ошибка обработки изображения.', true);
+  } finally {
+    busy = false;
+    taskId = 0;
+    if (intent === action) intent = null;
+    syncActions();
+    if (queued && queueTimer === null) drain();
+  }
+}
+
+async function loadFile(file, demo = false) {
+  if (!file) return;
+  const request = ++loading;
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.src = url;
+  report('Чтение файла…');
+  try {
+    await image.decode();
+    if (request !== loading) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+  } catch {
+    URL.revokeObjectURL(url);
+    if (request === loading) report('Не удалось открыть этот файл. Выберите JPG, PNG, WebP или BMP.', true);
+    return;
+  }
+  if (originalURL) URL.revokeObjectURL(originalURL);
+  if (result) URL.revokeObjectURL(result.url);
+  originalURL = url;
+  originalImg.src = url;
+  inspectedResult.removeAttribute('src');
+  result = null;
+  source = { file, width: image.naturalWidth, height: image.naturalHeight };
+  fullView = false;
+  split = .5;
+  setSplit(.5);
+  lensPoint = { x: .5, y: .5 };
+  lockLens(false);
+  $('empty').hidden = true;
+  frame.hidden = false;
+  frame.style.setProperty('--ratio', source.width / source.height);
+  $('file-name').textContent = file.name;
+  $('file-name').title = file.name;
+  $('file-info').textContent = (demo ? 'Пример · ' : '') + source.width + ' × ' + source.height + ' px';
+  $('stat-original').textContent = formatBytes(file.size);
+  $('stat-result').textContent = $('stat-change').textContent = '—';
+  $('sample-credit').hidden = !demo;
+  settingsChanged();
+  requestRender(0);
+}
+$('open-file').onclick = () => $('file-input').click();
+$('file-input').onchange = event => {
+  loadFile(event.target.files[0]);
+  event.target.value = '';
+};
+window.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  $('drop-zone').classList.add('drop-active');
+});
+window.addEventListener('dragleave', event => {
+  if (!event.relatedTarget) $('drop-zone').classList.remove('drop-active');
+});
+window.addEventListener('drop', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  $('drop-zone').classList.remove('drop-active');
+  loadFile(event.dataTransfer.files[0]);
+});
+$('format').onchange = $('restore').onchange = settingsChanged;
+$('reset-effects').onclick = () => {
+  for (const [id, , , , value, , group] of ranges) if (group !== 'compression') setRange(id, value);
+  $('restore').checked = false;
+  settingsChanged();
+};
+$('target-form').onsubmit = event => {
+  event.preventDefault();
+  const target = Number($('target-kb').value) * 1024;
+  if (target > 0 && !$('find-quality').disabled) {
+    intent = { kind: 'fit', target };
+    syncActions();
+    requestRender();
+  }
+};
+$('save-file').onclick = () => {
+  intent = { kind: 'download' };
+  syncActions();
+  requestRender();
+};
+$('full-view').onclick = () => {
+  fullView = !fullView;
+  revision++;
+  cancelRender();
+  clearAnalysis();
+  syncActions();
+  requestRender();
+};
+
+function selectTab(button, focus = false) {
+  activeTab = button.id.slice(4);
+  for (const tab of tabs) {
+    tab.setAttribute('aria-selected', tab === button);
+    tab.tabIndex = tab === button ? 0 : -1;
+    $(tab.getAttribute('aria-controls')).hidden = tab !== button;
+  }
+  if (focus) button.focus();
+  if (needsAnalysis()) requestRender();
+}
+tabs.forEach((tab, index) => {
+  tab.onclick = () => selectTab(tab);
+  tab.onkeydown = event => {
+    const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectTab(tabs[next], true);
+  };
+});
+
+function refreshView() {
+  let current = spaceHeld ? 'original' : view;
+  if (!result || (current === 'heatmap' && !analysis)) current = 'original';
+  frame.dataset.view = current;
+  const separated = current === 'vertical' || current === 'horizontal';
+  const url = current === 'heatmap' ? analysis?.url : result?.url;
+  if (url && resultImg.getAttribute('src') !== url) resultImg.src = url;
+  if (!url) resultImg.removeAttribute('src');
+  resultImg.hidden = !url;
+  $('label-original').hidden = !(separated || current === 'original');
+  $('label-result').hidden = current === 'original';
+  $('label-result').textContent = current === 'heatmap' ? 'Карта потерь'
+    : (labels[result?.format] || '') + (result?.exact === false ? ' · предпросмотр' : '');
+  divider.hidden = !separated || loupeEnabled;
+  divider.setAttribute('aria-orientation', current === 'horizontal' ? 'vertical' : 'horizontal');
+  renderLensSoon();
+}
+function setView(mode) {
+  view = mode;
+  for (const button of viewButtons) button.setAttribute('aria-pressed', button.dataset.view === mode);
+  if (needsAnalysis()) requestRender();
+  refreshView();
+}
+for (const button of viewButtons) button.onclick = () => setView(button.dataset.view);
+$('metrics-heat').onclick = () => setView('heatmap');
+function setSplit(value) {
+  split = Math.max(.02, Math.min(.98, value));
+  frame.style.setProperty('--split', split * 100 + '%');
+  divider.setAttribute('aria-valuenow', Math.round(split * 100));
+}
+function moveSplit(event) {
+  const rect = frame.getBoundingClientRect();
+  setSplit(frame.dataset.view === 'vertical'
+    ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);
+}
+divider.onpointerdown = event => {
+  if (event.button !== 0) return;
+  divider.setPointerCapture(event.pointerId);
+  moveSplit(event);
+};
+divider.onpointermove = event => {
+  if (divider.hasPointerCapture(event.pointerId)) moveSplit(event);
+};
+divider.onkeydown = event => {
+  const next = { ArrowLeft: split - .02, ArrowUp: split - .02, ArrowRight: split + .02, ArrowDown: split + .02, Home: .02, End: .98 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  setSplit(next);
+};
+window.addEventListener('keydown', event => {
+  if (event.code !== 'Space' || !source || event.target.closest('button,input,select,textarea,a,summary')) return;
+  event.preventDefault();
+  if (!spaceHeld) { spaceHeld = true; refreshView(); }
+});
+function unholdSpace() {
+  if (spaceHeld) { spaceHeld = false; refreshView(); }
+}
+window.addEventListener('keyup', event => { if (event.code === 'Space') unholdSpace(); });
+window.addEventListener('blur', unholdSpace);
+
+const lens = $('lens');
+const marker = $('marker');
+const lensCanvas = $('lens-canvas');
+const lensContext = lensCanvas.getContext('2d');
+const inspectedResult = new Image();
+let loupeEnabled = false;
+let loupeLocked = false;
+let lensPoint = { x: .5, y: .5 };
+let lensPointer = null;
+let lensFrame = 0;
+const bounded = value => Math.max(0, Math.min(.999999, value));
+
+function lockLens(locked) {
+  loupeLocked = locked;
+  $('lens-lock').setAttribute('aria-pressed', locked);
+  $('lens-lock').textContent = locked ? 'Открепить' : 'Закрепить';
+}
+$('loupe-toggle').onclick = () => {
+  loupeEnabled = !loupeEnabled;
+  $('loupe-toggle').setAttribute('aria-pressed', loupeEnabled);
+  $('loupe-options').hidden = !loupeEnabled;
+  frame.dataset.loupe = loupeEnabled ? 'on' : 'off';
+  if (!loupeEnabled) lockLens(false);
+  refreshView();
+};
+$('lens-lock').onclick = () => lockLens(!loupeLocked);
+for (const [id, unit] of [['zoom', '×'], ['lens-size', ' px']]) {
+  const input = $(id);
+  const output = $(id + '-value');
+  const update = () => { updateRange(input, output, unit); renderLensSoon(); };
+  input.oninput = update;
+  update();
+}
+for (const id of ['lens-source', 'lens-grid', 'lens-smooth']) $(id).onchange = renderLensSoon;
+
+function pointAt(event) {
+  const rect = frame.getBoundingClientRect();
+  lensPoint = {
+    x: bounded((event.clientX - rect.left) / rect.width),
+    y: bounded((event.clientY - rect.top) / rect.height)
+  };
+  renderLensSoon();
+}
+frame.addEventListener('pointerdown', event => {
+  if (!loupeEnabled || loupeLocked || lensPointer !== null || event.button !== 0) return;
+  lensPointer = event.pointerId;
+  frame.setPointerCapture(event.pointerId);
+  pointAt(event);
+});
+frame.addEventListener('pointermove', event => {
+  if (!loupeEnabled || loupeLocked) return;
+  if ((lensPointer === null && event.pointerType === 'mouse') || lensPointer === event.pointerId) pointAt(event);
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  frame.addEventListener(name, event => {
+    if (lensPointer === event.pointerId) lensPointer = null;
+  });
+}
+frame.onkeydown = event => {
+  if (!loupeEnabled || !source || event.target !== frame) return;
+  const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  const step = event.shiftKey ? 10 : 1;
+  lensPoint.x = bounded(lensPoint.x + step * direction[0] / source.width);
+  lensPoint.y = bounded(lensPoint.y + step * direction[1] / source.height);
+  renderLensSoon();
+};
+
+function paintLensPane(image, left, paneWidth, height, zoom, center, smooth) {
+  if (!image.complete || !image.naturalWidth) return;
+  const ctx = lensContext;
+  const sx = image.naturalWidth / (source.width * zoom);
+  const sy = image.naturalHeight / (source.height * zoom);
+  const cropX = center.x * image.naturalWidth - paneWidth * sx / 2;
+  const cropY = center.y * image.naturalHeight - height * sy / 2;
+  const x = Math.max(0, cropX);
+  const y = Math.max(0, cropY);
+  const w = Math.min(image.naturalWidth, cropX + paneWidth * sx) - x;
+  const h = Math.min(image.naturalHeight, cropY + height * sy) - y;
+  if (w <= 0 || h <= 0) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, 0, paneWidth, height);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = smooth;
+  ctx.drawImage(image, x, y, w, h, left + (x - cropX) / sx, (y - cropY) / sy, w / sx, h / sy);
+  if ($('lens-grid').checked && Math.min(1 / sx, 1 / sy) >= 6) {
+    ctx.strokeStyle = '#e0ead455';
+    ctx.lineWidth = .65;
+    ctx.beginPath();
+    for (let col = Math.ceil(x); col <= x + w; col++) {
+      const px = left + (col - cropX) / sx;
+      ctx.moveTo(px, (y - cropY) / sy);
+      ctx.lineTo(px, (y + h - cropY) / sy);
+    }
+    for (let row = Math.ceil(y); row <= y + h; row++) {
+      const py = (row - cropY) / sy;
+      ctx.moveTo(left + (x - cropX) / sx, py);
+      ctx.lineTo(left + (x + w - cropX) / sx, py);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#f5f8f4';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const cx = left + paneWidth / 2;
+  const cy = height / 2;
+  ctx.moveTo(cx - 4, cy);
+  ctx.lineTo(cx + 4, cy);
+  ctx.moveTo(cx, cy - 4);
+  ctx.lineTo(cx, cy + 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderLensSoon() {
+  if (!lensFrame) lensFrame = requestAnimationFrame(renderLens);
+}
+function lensSource() {
+  const selected = $('lens-source').value;
+  if (selected !== 'visible') return selected;
+  const mode = frame.dataset.view;
+  if (mode === 'vertical') return lensPoint.x < split ? 'original' : 'result';
+  if (mode === 'horizontal') return lensPoint.y < split ? 'original' : 'result';
+  return mode;
+}
+function renderLens() {
+  lensFrame = 0;
+  lens.hidden = marker.hidden = !loupeEnabled || !source;
+  if (lens.hidden) return;
+  const sceneRect = scene.getBoundingClientRect();
+  const rect = frame.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const zoom = Number($('zoom').value);
+  const width = Math.max(1, Math.min(Number($('lens-size').value), Math.floor(sceneRect.width) - 2));
+  const height = Math.max(1, Math.min(Math.round(width * .66), Math.floor(sceneRect.height) - 24));
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  const deviceWidth = Math.round(width * ratio);
+  const deviceHeight = Math.round(height * ratio);
+  if (lensCanvas.width !== deviceWidth) lensCanvas.width = deviceWidth;
+  if (lensCanvas.height !== deviceHeight) lensCanvas.height = deviceHeight;
+  lens.style.width = width + 'px';
+  lens.style.left = (rect.left - sceneRect.left + rect.width * lensPoint.x > sceneRect.width / 2 ? 0 : sceneRect.width - width) + 'px';
+  lens.style.top = (rect.top - sceneRect.top + rect.height * lensPoint.y > sceneRect.height / 2
+    ? 0 : Math.max(0, sceneRect.height - height - 23)) + 'px';
+  lensCanvas.style.height = height + 'px';
+  marker.style.left = lensPoint.x * 100 + '%';
+  marker.style.top = lensPoint.y * 100 + '%';
+  const x = Math.floor(lensPoint.x * source.width);
+  const y = Math.floor(lensPoint.y * source.height);
+  const coordinates = 'x ' + x + ' · y ' + y;
+  if ($('lens-coords').value !== coordinates) $('lens-coords').value = coordinates;
+  const center = { x: (x + .5) / source.width, y: (y + .5) / source.height };
+  const ctx = lensContext;
+  ctx.setTransform(deviceWidth / width, 0, 0, deviceHeight / height, 0, 0);
+  ctx.fillStyle = '#131d17';
+  ctx.fillRect(0, 0, width, height);
+  const mode = result ? lensSource() : 'original';
+  const smooth = $('lens-smooth').checked;
+  const outputLabel = result?.exact ? 'Результат' : 'Предпросмотр';
+  let captions;
+  if (mode === 'both') {
+    const half = width / 2;
+    paintLensPane(originalImg, 0, half, height, zoom, center, smooth);
+    paintLensPane(inspectedResult, half, half, height, zoom, center, smooth);
+    ctx.fillStyle = '#d9ead5';
+    ctx.fillRect(half, 0, 1, height);
+    captions = ['Оригинал', outputLabel];
+  } else {
+    const image = mode === 'original' ? originalImg : mode === 'heatmap' ? resultImg : inspectedResult;
+    paintLensPane(image, 0, width, height, zoom, center, smooth);
+    captions = [mode === 'original' ? 'Оригинал' : mode === 'heatmap' ? 'Карта потерь' : outputLabel, zoom + '×'];
+  }
+  const caption = $('lens-caption');
+  if (caption.dataset.signature !== captions.join('|')) {
+    caption.dataset.signature = captions.join('|');
+    caption.replaceChildren(...captions.map(text => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      return span;
+    }));
+  }
+}
+for (const image of [originalImg, resultImg, inspectedResult]) image.addEventListener('load', renderLensSoon);
+new ResizeObserver(renderLensSoon).observe(scene);
+syncActions();
+const demoBytes = Uint8Array.from(atob(sampleJpeg), character => character.charCodeAt(0));
+loadFile(new File([demoBytes], 'fern.jpg', { type: 'image/jpeg' }), true);

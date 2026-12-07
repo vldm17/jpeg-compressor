@@ -1,1309 +1,148 @@
-<!DOCTYPE html>
-<html lang="ru">
+<!doctype html>
+<html lang="ru" data-theme="light">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f4ef">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <title>JPEG Compressor Studio</title>
-  <style>
-    :root {
-      --bg-main: #f5f4ef;
-      --bg-panel: #fbfaf7;
-      --bg-card: #ffffff;
-      --border: #e6e3da;
-      --border-light: #ece9e2;
-      --text-main: #272a30;
-      --text-secondary: #636773;
-      --text-muted: #8f939e;
-      --accent: #507167;
-      --accent-hover: #3f5951;
-      --accent-tint: #edf3f0;
-      --pastel-sage: #e8eee9;
-      --pastel-sand: #f3efe6;
-      --pastel-rose: #f6ece9;
-      --pastel-sky: #eaf0f5;
-      --pastel-clay: #efe9e2;
-      --pastel-slate: #e9ecef;
-      --radius-sm: 6px;
-      --radius-md: 9px;
-      --radius-lg: 12px;
-      --shadow-soft: 0 4px 20px rgba(40, 44, 52, 0.05);
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      background-color: var(--bg-main);
-      color: var(--text-main);
-      display: flex;
-      height: 100vh;
-      height: 100dvh;
-      overflow: hidden;
-      font-size: 13px;
-      letter-spacing: -0.01em;
-    }
-
-    /* Left Sidebar */
-    .sidebar {
-      width: 380px;
-      min-width: 340px;
-      background-color: var(--bg-panel);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      z-index: 10;
-    }
-
-    .sidebar-header {
-      padding: 22px 20px 16px;
-      border-bottom: 1px solid var(--border-light);
-    }
-
-    .sidebar-header h1 {
-      font-size: 1.15rem;
-      font-weight: 600;
-      color: var(--text-main);
-      letter-spacing: -0.02em;
-    }
-
-    .sidebar-header p {
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-      margin-top: 3px;
-    }
-
-    /* Tabs */
-    .tabs-nav {
-      display: flex;
-      padding: 0 16px;
-      border-bottom: 1px solid var(--border);
-      background-color: var(--bg-panel);
-      gap: 16px;
-    }
-
-    .tab-item {
-      background: none;
-      border: none;
-      padding: 12px 2px;
-      font-size: 0.8rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      cursor: pointer;
-      position: relative;
-      transition: color 0.15s;
-    }
-
-    .tab-item:hover {
-      color: var(--text-main);
-    }
-
-    .tab-item.active {
-      color: var(--text-main);
-      font-weight: 600;
-    }
-
-    .tab-item.active::after {
-      content: '';
-      position: absolute;
-      bottom: -1px;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background-color: var(--accent);
-      border-radius: 1px;
-    }
-
-    .tab-body {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px;
-      display: none;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .tab-body.active {
-      display: flex;
-    }
-
-    /* Clean Card Container */
-    .panel {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      box-shadow: var(--shadow-soft);
-    }
-
-    .panel-title {
-      font-size: 0.72rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-muted);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .badge-val {
-      color: var(--accent);
-      font-size: 0.88rem;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Upload Box */
-    .upload-zone {
-      border: 1px dashed var(--border);
-      border-radius: var(--radius-sm);
-      padding: 18px 12px;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      background-color: var(--bg-panel);
-    }
-
-    .upload-zone:hover, .upload-zone.dragover {
-      border-color: var(--accent);
-      background-color: var(--accent-tint);
-    }
-
-    .upload-title {
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--text-main);
-    }
-
-    .upload-subtitle {
-      font-size: 0.72rem;
-      color: var(--text-muted);
-      margin-top: 3px;
-    }
-
-    /* Minimalist Sliders */
-    .control-row {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    input[type="range"] {
-      -webkit-appearance: none;
-      width: 100%;
-      height: 4px;
-      border-radius: 2px;
-      background: var(--border);
-      outline: none;
-      cursor: pointer;
-    }
-
-    input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: var(--accent);
-      cursor: pointer;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
-      transition: transform 0.1s ease;
-    }
-
-    input[type="range"]::-webkit-slider-thumb:hover {
-      transform: scale(1.15);
-    }
-
-    /* Preset Buttons */
-    .preset-row {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-    }
-
-    .btn-chip {
-      background-color: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      color: var(--text-secondary);
-      font-size: 0.73rem;
-      padding: 6px 3px;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.12s;
-    }
-
-    .btn-chip:hover {
-      background-color: #f0eee8;
-      color: var(--text-main);
-    }
-
-    .btn-chip.chip-sage {
-      background-color: var(--pastel-sage);
-      color: #3b5247;
-      border-color: #d1ded3;
-    }
-
-    .btn-chip.chip-clay {
-      background-color: var(--pastel-clay);
-      color: #5d4f43;
-      border-color: #dfd6cb;
-    }
-
-    .btn-chip.chip-rose {
-      background-color: var(--pastel-rose);
-      color: #63433e;
-      border-color: #e8d7d4;
-    }
-
-    .btn-chip.chip-sky {
-      background-color: var(--pastel-sky);
-      color: #3e5063;
-      border-color: #d2dee8;
-    }
-
-    /* Checkbox & Switch */
-    .check-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      cursor: pointer;
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-    }
-
-    .check-row input[type="checkbox"] {
-      width: 15px;
-      height: 15px;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    /* Target Size Box */
-    .size-input-wrapper {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-    }
-
-    .field-input {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      color: var(--text-main);
-      padding: 7px 10px;
-      border-radius: var(--radius-sm);
-      font-size: 0.82rem;
-      width: 90px;
-      outline: none;
-    }
-
-    .btn-action-sm {
-      background-color: var(--accent);
-      border: none;
-      color: white;
-      padding: 7px 12px;
-      border-radius: var(--radius-sm);
-      font-size: 0.76rem;
-      font-weight: 500;
-      cursor: pointer;
-      flex: 1;
-      transition: background 0.15s;
-    }
-
-    .btn-action-sm:hover {
-      background-color: var(--accent-hover);
-    }
-
-    /* Stats Rows */
-    .stat-line {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.78rem;
-    }
-
-    .stat-key { color: var(--text-muted); }
-    .stat-number { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text-main); }
-    .stat-number.accent { color: var(--accent); font-weight: 600; }
-
-    /* Footer */
-    .sidebar-bottom {
-      padding: 14px 16px;
-      border-top: 1px solid var(--border);
-      background-color: var(--bg-panel);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .select-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.76rem;
-      color: var(--text-secondary);
-    }
-
-    .dropdown {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      color: var(--text-main);
-      padding: 5px 8px;
-      border-radius: var(--radius-sm);
-      font-size: 0.76rem;
-      outline: none;
-      cursor: pointer;
-    }
-
-    .btn-primary {
-      width: 100%;
-      padding: 10px;
-      border-radius: var(--radius-sm);
-      font-size: 0.84rem;
-      font-weight: 600;
-      border: none;
-      cursor: pointer;
-      background-color: var(--accent);
-      color: white;
-      transition: background 0.15s;
-    }
-
-    .btn-primary:hover {
-      background-color: var(--accent-hover);
-    }
-
-    /* Main Canvas / Viewport */
-    .preview-canvas-area {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      position: relative;
-      background-color: #eae7df;
-    }
-
-    .top-toolbar {
-      height: 48px;
-      background-color: var(--bg-panel);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 16px;
-      z-index: 5;
-    }
-
-    .view-group {
-      display: flex;
-      background-color: var(--border-light);
-      border-radius: var(--radius-sm);
-      padding: 2px;
-      gap: 2px;
-    }
-
-    .view-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-secondary);
-      padding: 5px 11px;
-      font-size: 0.73rem;
-      border-radius: 4px;
-      cursor: pointer;
-      font-weight: 500;
-      transition: all 0.12s;
-    }
-
-    .view-btn.active {
-      background-color: var(--bg-card);
-      color: var(--text-main);
-      font-weight: 600;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    }
-
-    .tools-wrap {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .action-pill {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      color: var(--text-secondary);
-      padding: 5px 10px;
-      border-radius: var(--radius-sm);
-      cursor: pointer;
-      font-size: 0.73rem;
-      font-weight: 500;
-      transition: all 0.12s;
-    }
-
-    .action-pill.active {
-      background-color: var(--accent-tint);
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
-    /* Center Viewport */
-    .center-stage {
-      flex: 1;
-      position: relative;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: crosshair;
-    }
-
-    .split-wrapper {
-      position: relative;
-      max-width: 95%;
-      max-height: 92%;
-      border-radius: var(--radius-sm);
-      overflow: hidden;
-      box-shadow: 0 8px 30px rgba(50, 40, 30, 0.08);
-      user-select: none;
-      background: #ffffff;
-    }
-
-    .base-image {
-      display: block;
-      max-width: 100%;
-      max-height: 84vh;
-      object-fit: contain;
-      pointer-events: none;
-    }
-
-    .overlay-view {
-      position: absolute;
-      top: 0; left: 0;
-      width: 100%; height: 100%;
-      overflow: hidden;
-      pointer-events: none;
-    }
-
-    .overlay-view img {
-      position: absolute;
-      top: 0; left: 0;
-      height: 100%;
-      pointer-events: none;
-    }
-
-    .hairline-divider-v {
-      position: absolute;
-      top: 0; bottom: 0;
-      width: 1px;
-      background-color: rgba(255, 255, 255, 0.9);
-      cursor: ew-resize;
-      z-index: 10;
-      box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
-    }
-
-    .hairline-divider-h {
-      position: absolute;
-      left: 0; right: 0;
-      height: 1px;
-      background-color: rgba(255, 255, 255, 0.9);
-      cursor: ns-resize;
-      z-index: 10;
-      box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
-    }
-
-    .circle-handle {
-      position: absolute;
-      top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
-      width: 24px; height: 24px;
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-    }
-
-    .circle-handle::after {
-      content: '';
-      width: 6px;
-      height: 6px;
-      background-color: var(--accent);
-      border-radius: 50%;
-    }
-
-    .label-tag {
-      position: absolute;
-      padding: 3px 7px;
-      border-radius: 4px;
-      font-size: 0.68rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      pointer-events: none;
-      z-index: 4;
-      background: rgba(255, 255, 255, 0.85);
-      backdrop-filter: blur(4px);
-      border: 1px solid rgba(0, 0, 0, 0.08);
-      color: var(--text-secondary);
-    }
-
-    .label-tag-left { top: 10px; left: 10px; }
-    .label-tag-right { top: 10px; right: 10px; color: var(--accent); }
-
-    /* Floating Loupe */
-    .circular-loupe {
-      position: absolute;
-      width: 140px;
-      height: 140px;
-      border-radius: 50%;
-      border: 2px solid var(--accent);
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
-      pointer-events: none;
-      overflow: hidden;
-      display: none;
-      z-index: 50;
-      background: #ffffff;
-    }
-
-    .circular-loupe canvas {
-      width: 100%;
-      height: 100%;
-      image-rendering: pixelated;
-    }
-
-    .status-strip {
-      height: 26px;
-      background-color: var(--bg-panel);
-      border-top: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 16px;
-      font-size: 0.72rem;
-      color: var(--text-muted);
-    }
-
-    #file-input { display: none; }
-
-    /* Responsive Mobile Layout */
-    @media (max-width: 820px) {
-      body {
-        flex-direction: column-reverse;
-      }
-      .sidebar {
-        width: 100% !important;
-        min-width: 100% !important;
-        height: 57% !important;
-        border-right: none !important;
-        border-top: 1px solid var(--border);
-      }
-      .preview-canvas-area {
-        height: 43% !important;
-      }
-      .sidebar-header {
-        display: none !important;
-      }
-      .base-image {
-        max-height: 38vh !important;
-      }
-      .status-strip {
-        display: none !important;
-      }
-      .top-toolbar {
-        height: 40px !important;
-        padding: 0 8px !important;
-      }
-      .view-btn {
-        padding: 4px 7px !important;
-        font-size: 0.68rem !important;
-      }
-      .sidebar-bottom {
-        padding: 8px 12px !important;
-      }
-      .btn-primary {
-        padding: 8px !important;
-        font-size: 0.8rem !important;
-      }
-    }
-  </style>
+<meta charset="utf-8">
+<base href="./web_app/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f8f4">
+<title>JPEG Studio — Сжатие и искажения</title>
+<script>
+  try {
+    document.documentElement.dataset.theme = localStorage.getItem('jpeg-theme')
+      || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch {}
+</script>
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
-
-  <!-- Left Sidebar -->
-  <div class="sidebar">
-    <div class="sidebar-header">
-      <h1>JPEG Studio</h1>
-      <p>Минималистичное сжатие и стилизация</p>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> JPEG STUDIO</div>
+    <button class="theme" id="theme" type="button" aria-label="Тёмная тема" aria-pressed="false">Тема</button>
+  </header>
+  <main>
+    <div class="masthead">
+      <h1>Сжатие JPEG</h1>
+      <p><kbd>Пробел</kbd> · показать оригинал</p>
     </div>
-
-    <!-- Clean Navigation Tabs -->
-    <div class="tabs-nav">
-      <button class="tab-item active" onclick="selectTab('tab-compress')">Сжатие</button>
-      <button class="tab-item" onclick="selectTab('tab-artifacts')">Артефакты</button>
-      <button class="tab-item" onclick="selectTab('tab-metrics')">Метрики</button>
+    <div class="workspace">
+      <section class="file-panel" id="drop-zone" aria-labelledby="file-heading">
+        <h2 class="command" id="file-heading">Исходный файл</h2>
+        <div class="file-row">
+          <span class="file-name" id="file-name">—</span>
+          <button type="button" id="open-file">Открыть</button>
+          <input type="file" id="file-input" accept="image/*,.jpg,.jpeg,.png,.webp,.bmp" hidden>
+        </div>
+        <p class="file-info" id="file-info">JPG, PNG, WebP, BMP</p>
+      </section>
+      <section class="viewer" aria-label="Просмотр изображения">
+        <div class="viewer-tools">
+          <div class="view-modes" role="group" aria-label="Режим просмотра">
+            <button type="button" data-view="vertical" aria-pressed="true">Сравнение</button>
+            <button type="button" data-view="horizontal" aria-pressed="false">По горизонтали</button>
+            <button type="button" data-view="original" aria-pressed="false">Оригинал</button>
+            <button type="button" data-view="result" aria-pressed="false">Результат</button>
+            <button type="button" data-view="heatmap" aria-pressed="false">Потери</button>
+          </div>
+          <button type="button" id="full-view" aria-pressed="false" hidden>Полный кадр</button>
+          <button type="button" class="lens-toggle" id="loupe-toggle" aria-pressed="false" aria-controls="loupe-options" disabled>Лупа</button>
+        </div>
+        <div class="image-deck">
+          <div class="scene" id="scene">
+            <p class="empty" id="empty">Откройте или перетащите изображение</p>
+            <div class="frame" id="frame" data-view="vertical" tabindex="0" aria-label="Изображение" hidden>
+              <img class="original-image" id="original-image" alt="Исходное изображение" draggable="false">
+              <img class="result-image" id="result-image" alt="Результат обработки" draggable="false" hidden>
+              <span class="view-label" id="label-original">Оригинал</span>
+              <span class="view-label" id="label-result" hidden>JPEG</span>
+              <button type="button" class="divider" id="divider" aria-label="Граница сравнения" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></button>
+              <span class="marker" id="marker" hidden></span>
+            </div>
+            <div class="lens" id="lens" hidden>
+              <canvas id="lens-canvas" aria-label="Увеличенный фрагмент"></canvas>
+              <div class="lens-caption" id="lens-caption"></div>
+            </div>
+          </div>
+        </div>
+        <div class="loupe-options" id="loupe-options" hidden>
+          <div class="loupe-grid">
+            <label class="range" for="zoom">Увеличение <output id="zoom-value">8×</output><input id="zoom" type="range" min="2" max="32" value="8"></label>
+            <label class="range" for="lens-size">Размер <output id="lens-size-value">200 px</output><input id="lens-size" type="range" min="120" max="300" step="10" value="200"></label>
+            <label class="loupe-source">Источник <select id="lens-source"><option value="both">Оба кадра</option><option value="visible">Как на экране</option><option value="original">Оригинал</option><option value="result">Результат</option></select></label>
+          </div>
+          <div class="loupe-actions">
+            <button type="button" id="lens-lock" aria-pressed="false">Закрепить</button>
+            <label class="check"><input id="lens-grid" type="checkbox" checked> Сетка пикселей</label>
+            <label class="check"><input id="lens-smooth" type="checkbox"> Сглаживание</label>
+            <output id="lens-coords">—</output>
+          </div>
+          <p class="hint">Наведите курсор или проведите пальцем. Стрелки двигают лупу по пикселям.</p>
+        </div>
+        <dl class="image-readout">
+          <div><dt>Исходник</dt><dd id="stat-original">—</dd></div>
+          <div><dt id="result-size-label">Результат</dt><dd id="stat-result">—</dd></div>
+          <div><dt>Разница</dt><dd id="stat-change">—</dd></div>
+        </dl>
+      </section>
+      <section class="controls" aria-label="Настройки изображения">
+        <div class="tabs" role="tablist" aria-label="Настройки">
+          <button type="button" role="tab" id="tab-compress" aria-controls="panel-compress" aria-selected="true">Сжатие</button>
+          <button type="button" role="tab" id="tab-effects" aria-controls="panel-effects" aria-selected="false" tabindex="-1">Искажения</button>
+          <button type="button" role="tab" id="tab-metrics" aria-controls="panel-metrics" aria-selected="false" tabindex="-1">Метрики</button>
+        </div>
+        <div class="tab-panel" id="panel-compress" role="tabpanel" aria-labelledby="tab-compress">
+          <div id="compression-ranges"></div>
+          <form id="target-form" class="target">
+            <label for="target-kb">Лимит файла, КБ</label>
+            <input id="target-kb" type="number" min="0.1" max="1000000" step="any" value="200" inputmode="decimal" required>
+            <button id="find-quality" type="submit" disabled>Подобрать</button>
+          </form>
+          <p class="hint" id="target-hint" hidden></p>
+        </div>
+        <div class="tab-panel" id="panel-effects" role="tabpanel" aria-labelledby="tab-effects" hidden>
+          <div id="effect-ranges"></div>
+          <label class="check"><input id="restore" type="checkbox"> Восстановить размер без сглаживания</label>
+          <details class="options">
+            <summary>Шум и смещение строк</summary>
+            <div id="extra-ranges"></div>
+          </details>
+          <button type="button" id="reset-effects">Сбросить искажения</button>
+        </div>
+        <div class="tab-panel" id="panel-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden>
+          <dl class="metrics">
+            <div><dt>PSNR</dt><dd id="metric-psnr">—</dd></div>
+            <div><dt>RMSE</dt><dd id="metric-rmse">—</dd></div>
+            <div><dt>Разрешение</dt><dd id="metric-size">—</dd></div>
+            <div><dt>Расчёт</dt><dd id="metric-time">—</dd></div>
+          </dl>
+          <button type="button" id="metrics-heat" disabled>Карта потерь</button>
+          <div class="legend" aria-hidden="true"></div>
+          <div class="legend-ends"><span>Меньше</span><span>Больше</span></div>
+          <p class="hint" id="metric-note"></p>
+        </div>
+      </section>
+      <section class="export" aria-labelledby="export-heading">
+        <h2 class="command" id="export-heading">Экспорт</h2>
+        <div class="export-row">
+          <select id="format" aria-label="Формат экспорта">
+            <option value="jpeg">JPEG</option><option value="png">PNG</option><option value="webp">WebP</option>
+          </select>
+          <button type="button" class="primary" id="save-file" disabled>Скачать</button>
+        </div>
+      </section>
     </div>
-
-    <!-- TAB 1: Сжатие -->
-    <div class="tab-body active" id="tab-compress">
-      <!-- File Selector -->
-      <div class="panel">
-        <div class="panel-title">Исходный файл</div>
-        <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
-          <div class="upload-title" id="file-name-display">Выбрать или перетащить файл</div>
-          <div class="upload-subtitle">JPG, PNG, WEBP, BMP</div>
-        </div>
-        <input type="file" id="file-input" accept="image/*">
-      </div>
-
-      <!-- Quality Slider & Presets -->
-      <div class="panel">
-        <div class="panel-title">
-          <span>Степень качества</span>
-          <span class="badge-val" id="quality-val">30%</span>
-        </div>
-        <div class="control-row">
-          <input type="range" id="quality-slider" min="1" max="100" value="30">
-        </div>
-
-        <div class="panel-title" style="margin-top: 4px;">Пресеты</div>
-        <div class="preset-row">
-          <button class="btn-chip chip-sage" onclick="applyPreset(85, 1, 100, false)">85% Высокое</button>
-          <button class="btn-chip" onclick="applyPreset(60, 1, 100, false)">60% Баланс</button>
-          <button class="btn-chip" onclick="applyPreset(25, 1, 100, false)">25% Низкое</button>
-          <button class="btn-chip" onclick="applyPreset(5, 1, 100, false)">5% Минимум</button>
-          <button class="btn-chip chip-sky" onclick="applyPreset(15, 2, 40, true)">Ретро</button>
-          <button class="btn-chip chip-clay" onclick="applyPreset(2, 5, 100, false, 0, 1.0, 1.0)">Артефакты</button>
-          <button class="btn-chip chip-rose" onclick="applyPreset(3, 3, 100, false, 0, 2.0, 1.6)">Контраст</button>
-          <button class="btn-chip" onclick="applyPreset(10, 2, 100, false, 5, 1.2, 1.2)">Хрома</button>
-        </div>
-      </div>
-
-      <!-- Target Size -->
-      <div class="panel">
-        <div class="panel-title">Целевой размер (КБ)</div>
-        <div class="size-input-wrapper">
-          <input type="number" class="field-input" id="target-kb-input" value="200" placeholder="200">
-          <button class="btn-action-sm" onclick="calcTargetSize()">Подобрать качество</button>
-        </div>
-        <div class="upload-subtitle">Автоматический расчет для достижения лимита веса.</div>
-      </div>
+    <p class="status" id="status" role="status">Загрузка примера…</p>
+  </main>
+  <footer class="footer">
+    <span>Файлы обрабатываются в браузере</span>
+    <div class="footer-links">
+      <a id="sample-credit" href="https://unsplash.com/photos/selective-macro-photography-of-green-fern-cPNPkDqOfF8" target="_blank" rel="noopener">Фото: Heather Shevlin</a>
+      <a href="https://github.com/vldm17/jpeg-compressor" target="_blank" rel="noopener">GitHub</a>
     </div>
-
-    <!-- TAB 2: Артефакты -->
-    <div class="tab-body" id="tab-artifacts">
-      <div class="panel">
-        <div class="panel-title">
-          <span>Проходы сжатия</span>
-          <span class="badge-val" id="passes-val">1x</span>
-        </div>
-        <div class="control-row">
-          <input type="range" id="passes-slider" min="1" max="10" value="1">
-        </div>
-        <div class="upload-subtitle">Многократное пересохранение для накопления шума сетки.</div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-title">
-          <span>Хроматическое смещение</span>
-          <span class="badge-val" id="chroma-val">0 px</span>
-        </div>
-        <div class="control-row">
-          <input type="range" id="chroma-slider" min="0" max="8" value="0">
-        </div>
-
-        <div class="panel-title" style="margin-top: 4px;">
-          <span>Насыщенность</span>
-          <span class="badge-val" id="sat-val">1.0x</span>
-        </div>
-        <div class="control-row">
-          <input type="range" id="sat-slider" min="10" max="30" value="10">
-        </div>
-
-        <div class="panel-title" style="margin-top: 4px;">
-          <span>Контраст</span>
-          <span class="badge-val" id="cont-val">1.0x</span>
-        </div>
-        <div class="control-row">
-          <input type="range" id="cont-slider" min="10" max="25" value="10">
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-title">
-          <span>Масштаб разрешения</span>
-          <span class="badge-val" id="scale-val">100%</span>
-        </div>
-        <div class="control-row">
-          <input type="range" id="scale-slider" min="10" max="100" value="100">
-        </div>
-        <label class="check-row" style="margin-top: 4px;">
-          <span>Пикселизация (растянуть в исходный размер)</span>
-          <input type="checkbox" id="pixelate-check">
-        </label>
-      </div>
-    </div>
-
-    <!-- TAB 3: Метрики -->
-    <div class="tab-body" id="tab-metrics">
-      <div class="panel">
-        <div class="panel-title">Оценка искажений</div>
-        <div class="stat-line">
-          <span class="stat-key">Метрика PSNR:</span>
-          <span class="stat-number accent" id="stat-psnr">—</span>
-        </div>
-        <div class="stat-line">
-          <span class="stat-key">Характеристика:</span>
-          <span class="stat-number" id="stat-verdict">—</span>
-        </div>
-        <div class="upload-subtitle">Пиковое отношение сигнала к шуму в децибелах.</div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-title">Объем памяти</div>
-        <div class="stat-line">
-          <span class="stat-key">Исходный вес:</span>
-          <span class="stat-number" id="stat-orig">—</span>
-        </div>
-        <div class="stat-line">
-          <span class="stat-key">Сжатый вес:</span>
-          <span class="stat-number accent" id="stat-comp">—</span>
-        </div>
-        <div class="stat-line">
-          <span class="stat-key">Снижение размера:</span>
-          <span class="stat-number" id="stat-diff">—</span>
-        </div>
-        <div class="stat-line">
-          <span class="stat-key">Разрешение:</span>
-          <span class="stat-number" id="stat-dim">—</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Footer Action -->
-    <div class="sidebar-bottom">
-      <div class="select-row">
-        <span>Формат файла:</span>
-        <select class="dropdown" id="export-format">
-          <option value="jpg">JPEG (.jpg)</option>
-          <option value="png">PNG (.png)</option>
-          <option value="webp">WebP (.webp)</option>
-        </select>
-      </div>
-      <button class="btn-primary" onclick="downloadImage()">Сохранить результат</button>
-    </div>
-  </div>
-
-  <!-- Preview Canvas Stage -->
-  <div class="preview-canvas-area">
-    <div class="top-toolbar">
-      <div class="view-group">
-        <button class="view-btn active" id="btn-split-v" onclick="changeView('split_v')">Вертикальный</button>
-        <button class="view-btn" id="btn-split-h" onclick="changeView('split_h')">Горизонтальный</button>
-        <button class="view-btn" id="btn-heatmap" onclick="changeView('heatmap')">Тепловая карта</button>
-        <button class="view-btn" id="btn-comp" onclick="changeView('comp')">Сжатое</button>
-        <button class="view-btn" id="btn-orig" onclick="changeView('orig')">Оригинал</button>
-      </div>
-
-      <div class="tools-wrap">
-        <button class="action-pill" id="btn-loupe" onclick="toggleLoupe()">Лупа 4x</button>
-      </div>
-    </div>
-
-    <div class="center-stage" id="viewport">
-      <div class="split-wrapper" id="split-wrapper">
-        <img id="img-orig" class="base-image" alt="Оригинал">
-
-        <div class="overlay-view" id="overlay-view">
-          <img id="img-comp" alt="Сжатое">
-        </div>
-
-        <div class="hairline-divider-v" id="divider-v">
-          <div class="circle-handle"></div>
-        </div>
-
-        <div class="hairline-divider-h" id="divider-h" style="display: none;">
-          <div class="circle-handle"></div>
-        </div>
-
-        <div class="label-tag label-tag-left" id="badge-left">Оригинал</div>
-        <div class="label-tag label-tag-right" id="badge-right">JPEG</div>
-      </div>
-
-      <div class="circular-loupe" id="circular-loupe">
-        <canvas id="loupe-canvas" width="140" height="140"></canvas>
-      </div>
-    </div>
-
-    <div class="status-strip">
-      <span id="status-text">Готово</span>
-      <span>Зажмите Пробел для оригинала</span>
-    </div>
-  </div>
-
-  <script>
-    let originalImage = null;
-    let originalSize = 0;
-    let currentBlob = null;
-    let currentFileName = "photo.jpg";
-    let viewMode = 'split_v';
-    let splitPos = 0.5;
-    let isDragging = false;
-    let loupeActive = false;
-    let spaceHeld = false;
-
-    let heatmapBlobUrl = null;
-    let compressedBlobUrl = null;
-
-    const fileInput = document.getElementById('file-input');
-    const dropZone = document.getElementById('drop-zone');
-    const fileNameDisplay = document.getElementById('file-name-display');
-    const qualitySlider = document.getElementById('quality-slider');
-    const qualityVal = document.getElementById('quality-val');
-    const passesSlider = document.getElementById('passes-slider');
-    const passesVal = document.getElementById('passes-val');
-    const chromaSlider = document.getElementById('chroma-slider');
-    const chromaVal = document.getElementById('chroma-val');
-    const satSlider = document.getElementById('sat-slider');
-    const satVal = document.getElementById('sat-val');
-    const contSlider = document.getElementById('cont-slider');
-    const contVal = document.getElementById('cont-val');
-    const scaleSlider = document.getElementById('scale-slider');
-    const scaleVal = document.getElementById('scale-val');
-    const pixelateCheck = document.getElementById('pixelate-check');
-    const statusText = document.getElementById('status-text');
-
-    const statOrig = document.getElementById('stat-orig');
-    const statComp = document.getElementById('stat-comp');
-    const statDiff = document.getElementById('stat-diff');
-    const statDim = document.getElementById('stat-dim');
-    const statPsnr = document.getElementById('stat-psnr');
-    const statVerdict = document.getElementById('stat-verdict');
-
-    const splitWrapper = document.getElementById('split-wrapper');
-    const overlayView = document.getElementById('overlay-view');
-    const dividerV = document.getElementById('divider-v');
-    const dividerH = document.getElementById('divider-h');
-    const imgOrig = document.getElementById('img-orig');
-    const imgComp = document.getElementById('img-comp');
-    const circularLoupe = document.getElementById('circular-loupe');
-    const loupeCanvas = document.getElementById('loupe-canvas');
-    const loupeCtx = loupeCanvas.getContext('2d');
-
-    function selectTab(tabId) {
-      document.querySelectorAll('.tab-item').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-body').forEach(c => c.classList.remove('active'));
-      event.target.classList.add('active');
-      document.getElementById(tabId).classList.add('active');
-    }
-
-    ['dragenter', 'dragover'].forEach(n => {
-      window.addEventListener(n, e => { e.preventDefault(); dropZone.classList.add('dragover'); });
-    });
-    ['dragleave', 'drop'].forEach(n => {
-      window.addEventListener(n, e => { e.preventDefault(); dropZone.classList.remove('dragover'); });
-    });
-    window.addEventListener('drop', e => {
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
-    });
-    fileInput.addEventListener('change', e => {
-      if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
-    });
-
-    function formatBytes(bytes) {
-      if (bytes < 1024) return bytes + " Б";
-      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " КБ";
-      return (bytes / (1024 * 1024)).toFixed(2) + " МБ";
-    }
-
-    function handleFile(file) {
-      if (!file.type.startsWith('image/')) return;
-      currentFileName = file.name;
-      fileNameDisplay.textContent = file.name;
-      originalSize = file.size;
-      statOrig.textContent = formatBytes(originalSize);
-
-      const reader = new FileReader();
-      reader.onload = e => {
-        const img = new Image();
-        img.onload = () => {
-          originalImage = img;
-          imgOrig.src = e.target.result;
-          statDim.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
-          refreshSplit();
-          processImage();
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    qualitySlider.addEventListener('input', () => { qualityVal.textContent = qualitySlider.value + '%'; processImage(); });
-    passesSlider.addEventListener('input', () => { passesVal.textContent = passesSlider.value + 'x'; processImage(); });
-    chromaSlider.addEventListener('input', () => { chromaVal.textContent = chromaSlider.value + ' px'; processImage(); });
-    satSlider.addEventListener('input', () => { satVal.textContent = (satSlider.value / 10).toFixed(1) + 'x'; processImage(); });
-    contSlider.addEventListener('input', () => { contVal.textContent = (contSlider.value / 10).toFixed(1) + 'x'; processImage(); });
-    scaleSlider.addEventListener('input', () => { scaleVal.textContent = scaleSlider.value + '%'; processImage(); });
-    pixelateCheck.addEventListener('change', () => { processImage(); });
-
-    function applyPreset(quality, passes, scale, pixelate, chroma = 0, sat = 1.0, cont = 1.0) {
-      qualitySlider.value = quality; qualityVal.textContent = quality + '%';
-      passesSlider.value = passes; passesVal.textContent = passes + 'x';
-      scaleSlider.value = scale; scaleVal.textContent = scale + '%';
-      pixelateCheck.checked = pixelate;
-      chromaSlider.value = chroma; chromaVal.textContent = chroma + ' px';
-      satSlider.value = Math.round(sat * 10); satVal.textContent = sat.toFixed(1) + 'x';
-      contSlider.value = Math.round(cont * 10); contVal.textContent = cont.toFixed(1) + 'x';
-      processImage();
-    }
-
-    async function calcTargetSize() {
-      if (!originalImage) return;
-      const targetKb = parseFloat(document.getElementById('target-kb-input').value);
-      if (!targetKb || targetKb <= 0) return;
-
-      statusText.textContent = `Расчет качества под ${targetKb} КБ...`;
-      let low = 1, high = 95;
-      for (let s = 0; s < 7; s++) {
-        let mid = Math.floor((low + high) / 2);
-        qualitySlider.value = mid;
-        qualityVal.textContent = mid + '%';
-        await executeCompression();
-        if (!currentBlob) break;
-        let szKb = currentBlob.size / 1024;
-        if (Math.abs(szKb - targetKb) / targetKb <= 0.05) break;
-        if (szKb < targetKb) low = mid + 1;
-        else high = mid - 1;
-        if (low > high) break;
-      }
-    }
-
-    window.addEventListener('keydown', e => {
-      if (e.code === 'Space' && !spaceHeld && e.target.tagName !== 'INPUT') {
-        spaceHeld = true; refreshSplit();
-      }
-    });
-    window.addEventListener('keyup', e => {
-      if (e.code === 'Space' && spaceHeld) {
-        spaceHeld = false; refreshSplit();
-      }
-    });
-
-    function toggleLoupe() {
-      loupeActive = !loupeActive;
-      document.getElementById('btn-loupe').classList.toggle('active', loupeActive);
-      circularLoupe.style.display = loupeActive ? 'block' : 'none';
-    }
-
-    let timer = null;
-    function processImage() {
-      if (!originalImage) return;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(executeCompression, 25);
-    }
-
-    async function executeCompression() {
-      if (!originalImage) return;
-      const t0 = performance.now();
-      statusText.textContent = "Обработка...";
-
-      const quality = parseInt(qualitySlider.value, 10) / 100;
-      const passes = parseInt(passesSlider.value, 10);
-      const scale = parseInt(scaleSlider.value, 10) / 100;
-      const pixelate = pixelateCheck.checked;
-      const chromaOffset = parseInt(chromaSlider.value, 10);
-      const sat = parseInt(satSlider.value, 10) / 10;
-      const cont = parseInt(contSlider.value, 10) / 10;
-
-      const origW = originalImage.naturalWidth;
-      const origH = originalImage.naturalHeight;
-
-      let targetW = Math.max(8, Math.round(origW * scale));
-      let targetH = Math.max(8, Math.round(origH * scale));
-
-      const canvas = document.createElement('canvas');
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext('2d');
-
-      ctx.filter = `contrast(${cont}) saturate(${sat})`;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, targetW, targetH);
-      ctx.drawImage(originalImage, 0, 0, targetW, targetH);
-      ctx.filter = 'none';
-
-      if (chromaOffset > 0) {
-        const idata = ctx.getImageData(0, 0, targetW, targetH);
-        const d = idata.data;
-        const copy = new Uint8ClampedArray(d);
-        for (let y = 0; y < targetH; y++) {
-          for (let x = 0; x < targetW; x++) {
-            const idx = (y * targetW + x) * 4;
-            const rx = Math.max(0, x - chromaOffset);
-            const bx = Math.min(targetW - 1, x + chromaOffset);
-            d[idx] = copy[(y * targetW + rx) * 4];
-            d[idx + 2] = copy[(y * targetW + bx) * 4 + 2];
-          }
-        }
-        ctx.putImageData(idata, 0, 0);
-      }
-
-      let blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
-
-      for (let p = 1; p < passes; p++) {
-        const intermediate = await createImageBitmap(blob);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(intermediate, 2, 2, targetW - 2, targetH - 2);
-        blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
-      }
-
-      if (pixelate && scale < 0.99) {
-        const upCanvas = document.createElement('canvas');
-        upCanvas.width = origW; upCanvas.height = origH;
-        const upCtx = upCanvas.getContext('2d');
-        upCtx.imageSmoothingEnabled = false;
-        const upImg = await createImageBitmap(blob);
-        upCtx.drawImage(upImg, 0, 0, origW, origH);
-        blob = await new Promise(r => upCanvas.toBlob(r, 'image/jpeg', quality));
-      }
-
-      currentBlob = blob;
-      compressedBlobUrl = URL.createObjectURL(blob);
-
-      buildHeatmap(targetW, targetH);
-
-      const compSize = blob.size;
-      statComp.textContent = formatBytes(compSize);
-      const diff = ((compSize - originalSize) / originalSize) * 100;
-      statDiff.textContent = (diff <= 0 ? "" : "+") + diff.toFixed(1) + "%";
-
-      const dt = (performance.now() - t0).toFixed(0);
-      statusText.textContent = `Выполнено за ${dt} мс`;
-      refreshSplit();
-    }
-
-    async function buildHeatmap(w, h) {
-      const c1 = document.createElement('canvas');
-      c1.width = w; c1.height = h;
-      const ctx1 = c1.getContext('2d');
-      ctx1.drawImage(originalImage, 0, 0, w, h);
-      const d1 = ctx1.getImageData(0, 0, w, h).data;
-
-      const compBmp = await createImageBitmap(currentBlob);
-      const c2 = document.createElement('canvas');
-      c2.width = w; c2.height = h;
-      const ctx2 = c2.getContext('2d');
-      ctx2.drawImage(compBmp, 0, 0, w, h);
-      const d2 = ctx2.getImageData(0, 0, w, h).data;
-
-      const hCanvas = document.createElement('canvas');
-      hCanvas.width = w; hCanvas.height = h;
-      const hCtx = hCanvas.getContext('2d');
-      const hData = hCtx.createImageData(w, h);
-      const hd = hData.data;
-
-      let sumSquaredErr = 0;
-      const total = w * h;
-
-      for (let i = 0; i < d1.length; i += 4) {
-        const errR = d1[i] - d2[i];
-        const errG = d1[i+1] - d2[i+1];
-        const errB = d1[i+2] - d2[i+2];
-        const err = Math.sqrt((errR*errR + errG*errG + errB*errB) / 3.0);
-        sumSquaredErr += err * err;
-
-        const norm = Math.min(1.0, (err * 5.0) / 255.0);
-        let r = 0, g = 0, b = 0;
-        if (norm < 0.2) { b = norm * 5 * 240; }
-        else if (norm < 0.5) { g = (norm - 0.2) / 0.3 * 220; b = (1 - (norm - 0.2) / 0.3) * 200; }
-        else if (norm < 0.8) { r = (norm - 0.5) / 0.3 * 235; g = 210; }
-        else { r = 230; g = (1 - (norm - 0.8) / 0.2) * 160; b = 70; }
-
-        hd[i] = r; hd[i+1] = g; hd[i+2] = b; hd[i+3] = 255;
-      }
-
-      hCtx.putImageData(hData, 0, 0);
-      hCanvas.toBlob(b => {
-        heatmapBlobUrl = URL.createObjectURL(b);
-        if (viewMode === 'heatmap') imgComp.src = heatmapBlobUrl;
-      });
-
-      const mse = sumSquaredErr / total;
-      let psnr = mse > 0 ? (20 * Math.log10(255 / Math.sqrt(mse))).toFixed(1) : "99.9";
-      statPsnr.textContent = psnr + " dB";
-
-      let verdict = "Высокое качество";
-      if (psnr < 20) verdict = "Сильные искажения";
-      else if (psnr < 25) verdict = "Выраженные артефакты";
-      else if (psnr < 30) verdict = "Заметные блоки";
-      else if (psnr < 36) verdict = "Стандартное качество";
-      statVerdict.textContent = verdict;
-    }
-
-    function changeView(mode) {
-      viewMode = mode;
-      document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
-      const btn = document.getElementById(`btn-${mode.replace('_', '-')}`);
-      if (btn) btn.classList.add('active');
-      refreshSplit();
-    }
-
-    function refreshSplit() {
-      if (!originalImage) return;
-      const rect = splitWrapper.getBoundingClientRect();
-      const w = rect.width, h = rect.height;
-
-      dividerV.style.display = 'none';
-      dividerH.style.display = 'none';
-      overlayView.style.display = 'block';
-
-      if (spaceHeld || viewMode === 'orig') {
-        overlayView.style.display = 'none';
-        document.getElementById('badge-left').textContent = 'Оригинал';
-        document.getElementById('badge-right').style.display = 'none';
-        return;
-      }
-
-      document.getElementById('badge-right').style.display = 'block';
-      imgComp.src = (viewMode === 'heatmap' && heatmapBlobUrl) ? heatmapBlobUrl : compressedBlobUrl;
-
-      if (viewMode === 'split_v') {
-        dividerV.style.display = 'block';
-        const splitX = Math.round(w * splitPos);
-        dividerV.style.left = splitX + 'px';
-        overlayView.style.clipPath = `inset(0 0 0 ${splitX}px)`;
-        document.getElementById('badge-left').textContent = 'Оригинал';
-        document.getElementById('badge-right').textContent = 'JPEG';
-      } else if (viewMode === 'split_h') {
-        dividerH.style.display = 'block';
-        const splitY = Math.round(h * splitPos);
-        dividerH.style.top = splitY + 'px';
-        overlayView.style.clipPath = `inset(${splitY}px 0 0 0)`;
-        document.getElementById('badge-left').textContent = 'Оригинал';
-        document.getElementById('badge-right').textContent = 'JPEG';
-      } else if (viewMode === 'comp') {
-        overlayView.style.clipPath = 'none';
-        document.getElementById('badge-left').style.display = 'none';
-        document.getElementById('badge-right').textContent = 'Сжатое';
-      } else if (viewMode === 'heatmap') {
-        overlayView.style.clipPath = 'none';
-        document.getElementById('badge-left').style.display = 'none';
-        document.getElementById('badge-right').textContent = 'Тепловая карта';
-      }
-    }
-
-    splitWrapper.addEventListener('pointerdown', e => {
-      if (viewMode === 'split_v' || viewMode === 'split_h') {
-        isDragging = true;
-        splitWrapper.setPointerCapture(e.pointerId);
-        trackSplitPointer(e);
-      }
-    });
-
-    window.addEventListener('pointermove', e => {
-      if (isDragging) trackSplitPointer(e);
-      if (loupeActive && originalImage) trackLoupe(e);
-    });
-
-    window.addEventListener('pointerup', e => {
-      isDragging = false;
-      try { splitWrapper.releasePointerCapture(e.pointerId); } catch(err){}
-    });
-
-    function trackSplitPointer(e) {
-      const rect = splitWrapper.getBoundingClientRect();
-      if (viewMode === 'split_v') {
-        let x = e.clientX - rect.left;
-        splitPos = Math.max(0.02, Math.min(0.98, x / rect.width));
-      } else if (viewMode === 'split_h') {
-        let y = e.clientY - rect.top;
-        splitPos = Math.max(0.02, Math.min(0.98, y / rect.height));
-      }
-      refreshSplit();
-    }
-
-    function trackLoupe(e) {
-      const rect = splitWrapper.getBoundingClientRect();
-      const lx = e.clientX - rect.left;
-      const ly = e.clientY - rect.top;
-
-      circularLoupe.style.left = (e.clientX - 70) + 'px';
-      circularLoupe.style.top = (e.clientY - 70) + 'px';
-
-      if (lx < 0 || lx > rect.width || ly < 0 || ly > rect.height) {
-        circularLoupe.style.display = 'none';
-        return;
-      }
-      circularLoupe.style.display = 'block';
-
-      const scaleX = originalImage.naturalWidth / rect.width;
-      const scaleY = originalImage.naturalHeight / rect.height;
-      const srcX = lx * scaleX;
-      const srcY = ly * scaleY;
-
-      loupeCtx.imageSmoothingEnabled = false;
-      loupeCtx.clearRect(0, 0, 140, 140);
-      loupeCtx.drawImage(
-        imgComp,
-        srcX - 18, srcY - 18, 36, 36,
-        0, 0, 140, 140
-      );
-    }
-
-    window.addEventListener('resize', refreshSplit);
-
-    function downloadImage() {
-      if (!currentBlob) return;
-      const fmt = document.getElementById('export-format').value;
-      const q = qualitySlider.value;
-      const dotIdx = currentFileName.lastIndexOf('.');
-      const base = dotIdx > 0 ? currentFileName.substring(0, dotIdx) : currentFileName;
-      const downloadName = `${base}_q${q}.${fmt}`;
-
-      const link = document.createElement('a');
-      link.href = compressedBlobUrl;
-      link.download = downloadName;
-      link.click();
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      const sample = document.createElement('canvas');
-      sample.width = 1200; sample.height = 800;
-      const sCtx = sample.getContext('2d');
-
-      sCtx.fillStyle = '#f2efe9';
-      sCtx.fillRect(0, 0, 1200, 800);
-
-      sCtx.fillStyle = '#e5dfd5';
-      sCtx.beginPath();
-      sCtx.arc(600, 400, 220, 0, Math.PI * 2);
-      sCtx.fill();
-
-      sCtx.fillStyle = '#507167';
-      sCtx.font = '600 36px -apple-system, sans-serif';
-      sCtx.textAlign = 'center';
-      sCtx.fillText('JPEG Studio', 600, 390);
-
-      sCtx.fillStyle = '#787d88';
-      sCtx.font = '400 18px -apple-system, sans-serif';
-      sCtx.fillText('Перетащите изображение для сжатия', 600, 435);
-
-      sample.toBlob(blob => {
-        handleFile(new File([blob], "sample.jpg", { type: "image/jpeg" }));
-      }, 'image/jpeg', 0.95);
-    });
-  </script>
+  </footer>
+</div>
+<script src="image-engine.js" defer></script>
+<script src="sample.js" defer></script>
+<script src="studio.js" defer></script>
 </body>
 </html>
