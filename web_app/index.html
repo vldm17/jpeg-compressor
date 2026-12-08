@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f8f4">
-<title>JPEG Studio — Сжатие и искажения</title>
+<title>JPEG COMRPESSOR</title>
 <script>
   try {
     document.documentElement.dataset.theme = localStorage.getItem('jpeg-theme')
@@ -15,18 +15,13 @@
 </head>
 <body>
 <div class="shell">
-  <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> JPEG STUDIO</div>
-    <button class="theme" id="theme" type="button" aria-label="Тёмная тема" aria-pressed="false">Тема</button>
-  </header>
   <main>
     <div class="masthead">
-      <h1>Сжатие JPEG</h1>
-      <p><kbd>Пробел</kbd> · показать оригинал</p>
+      <h1>JPEG COMRPESSOR</h1>
+      <button class="theme" id="theme" type="button" aria-label="Тёмная тема" aria-pressed="false"></button>
     </div>
     <div class="workspace">
-      <section class="file-panel" id="drop-zone" aria-labelledby="file-heading">
-        <h2 class="command" id="file-heading">Исходный файл</h2>
+      <section class="file-panel" id="drop-zone" aria-label="Исходный файл">
         <div class="file-row">
           <span class="file-name" id="file-name">—</span>
           <button type="button" id="open-file">Открыть</button>
@@ -38,7 +33,7 @@
         <div class="viewer-tools">
           <div class="view-modes" role="group" aria-label="Режим просмотра">
             <button type="button" data-view="vertical" aria-pressed="true">Сравнение</button>
-            <button type="button" data-view="horizontal" aria-pressed="false">По горизонтали</button>
+            <button type="button" data-view="horizontal" aria-pressed="false">Горизонтально</button>
             <button type="button" data-view="original" aria-pressed="false">Оригинал</button>
             <button type="button" data-view="result" aria-pressed="false">Результат</button>
             <button type="button" data-view="heatmap" aria-pressed="false">Потери</button>
@@ -75,7 +70,6 @@
             <label class="check"><input id="lens-smooth" type="checkbox"> Сглаживание</label>
             <output id="lens-coords">—</output>
           </div>
-          <p class="hint">Наведите курсор или проведите пальцем. Стрелки двигают лупу по пикселям.</p>
         </div>
         <dl class="image-readout">
           <div><dt>Исходник</dt><dd id="stat-original">—</dd></div>
@@ -87,7 +81,6 @@
         <div class="tabs" role="tablist" aria-label="Настройки">
           <button type="button" role="tab" id="tab-compress" aria-controls="panel-compress" aria-selected="true">Сжатие</button>
           <button type="button" role="tab" id="tab-effects" aria-controls="panel-effects" aria-selected="false" tabindex="-1">Искажения</button>
-          <button type="button" role="tab" id="tab-metrics" aria-controls="panel-metrics" aria-selected="false" tabindex="-1">Метрики</button>
         </div>
         <div class="tab-panel" id="panel-compress" role="tabpanel" aria-labelledby="tab-compress">
           <div id="compression-ranges"></div>
@@ -101,27 +94,10 @@
         <div class="tab-panel" id="panel-effects" role="tabpanel" aria-labelledby="tab-effects" hidden>
           <div id="effect-ranges"></div>
           <label class="check"><input id="restore" type="checkbox"> Восстановить размер без сглаживания</label>
-          <details class="options">
-            <summary>Шум и смещение строк</summary>
-            <div id="extra-ranges"></div>
-          </details>
           <button type="button" id="reset-effects">Сбросить искажения</button>
         </div>
-        <div class="tab-panel" id="panel-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden>
-          <dl class="metrics">
-            <div><dt>PSNR</dt><dd id="metric-psnr">—</dd></div>
-            <div><dt>RMSE</dt><dd id="metric-rmse">—</dd></div>
-            <div><dt>Разрешение</dt><dd id="metric-size">—</dd></div>
-            <div><dt>Расчёт</dt><dd id="metric-time">—</dd></div>
-          </dl>
-          <button type="button" id="metrics-heat" disabled>Карта потерь</button>
-          <div class="legend" aria-hidden="true"></div>
-          <div class="legend-ends"><span>Меньше</span><span>Больше</span></div>
-          <p class="hint" id="metric-note"></p>
-        </div>
       </section>
-      <section class="export" aria-labelledby="export-heading">
-        <h2 class="command" id="export-heading">Экспорт</h2>
+      <section class="export" aria-label="Экспорт">
         <div class="export-row">
           <select id="format" aria-label="Формат экспорта">
             <option value="jpeg">JPEG</option><option value="png">PNG</option><option value="webp">WebP</option>
@@ -133,10 +109,8 @@
     <p class="status" id="status" role="status">Загрузка примера…</p>
   </main>
   <footer class="footer">
-    <span>Файлы обрабатываются в браузере</span>
     <div class="footer-links">
       <a id="sample-credit" href="https://unsplash.com/photos/selective-macro-photography-of-green-fern-cPNPkDqOfF8" target="_blank" rel="noopener">Фото: Heather Shevlin</a>
-      <a href="https://github.com/vldm17/jpeg-compressor" target="_blank" rel="noopener">GitHub</a>
     </div>
   </footer>
 </div>

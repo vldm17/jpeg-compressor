@@ -22,38 +22,6 @@ function createEngine(makeCanvas, decode) {
     return source;
   }
 
-  function paintEffects(ctx, w, h, settings, scale) {
-    const { chroma, grain, lines, jitter } = settings;
-    if (!(chroma || grain || lines || jitter)) return;
-    const pixels = ctx.getImageData(0, 0, w, h);
-    const data = pixels.data;
-    const copy = chroma || jitter ? data.slice() : data;
-    const clip = x => Math.max(0, Math.min(w - 1, x));
-    const offset = Math.sign(chroma) * Math.max(chroma ? 1 : 0, Math.round(Math.abs(chroma) * scale));
-    const maxShift = Math.round(jitter * scale);
-    const stripe = Math.max(1, Math.round(2 * scale));
-    let random = 123456789;
-    function noise() {
-      random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
-      return random / 4294967296 - .5;
-    }
-    for (let y = 0; y < h; y++) {
-      const row = y * w * 4;
-      const shift = maxShift ? Math.round(noise() * 2 * maxShift) : 0;
-      const shade = Math.floor(y / stripe) % 2 ? 1 - lines / 150 : 1;
-      for (let x = 0; x < w; x++) {
-        const index = row + x * 4;
-        const center = x + shift;
-        const n = grain ? noise() * grain * 2 : 0;
-        data[index] = copy[row + clip(center - offset) * 4] * shade + n;
-        data[index + 1] = copy[row + clip(center) * 4 + 1] * shade + n;
-        data[index + 2] = copy[row + clip(center + offset) * 4 + 2] * shade + n;
-        data[index + 3] = copy[row + clip(center) * 4 + 3];
-      }
-    }
-    ctx.putImageData(pixels, 0, 0);
-  }
-
   function prepare(image, settings, full) {
     const scale = settings.scale / 100;
     const width = Math.max(1, Math.round(image.width * scale));
@@ -63,8 +31,7 @@ function createEngine(makeCanvas, decode) {
     const w = Math.max(1, Math.round(width * factor));
     const h = Math.max(1, Math.round(height * factor));
     const canvas = makeCanvas(w, h);
-    const pixels = settings.chroma || settings.grain || settings.lines || settings.jitter;
-    const ctx = canvas.getContext('2d', { willReadFrequently: Boolean(pixels) });
+    const ctx = canvas.getContext('2d');
     const blockSize = settings.block > 1 ? Math.max(2, Math.round(settings.block * factor)) : 1;
     const reduced = blockSize > 1 && makeCanvas(Math.max(1, Math.ceil(w / blockSize)), Math.max(1, Math.ceil(h / blockSize)));
     try {
@@ -97,7 +64,6 @@ function createEngine(makeCanvas, decode) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(reduced, 0, 0, w, h);
       }
-      paintEffects(ctx, w, h, settings, factor);
     } finally {
       if (reduced) free(reduced);
     }
@@ -175,21 +141,18 @@ function createEngine(makeCanvas, decode) {
         const from = Math.floor(t);
         return palette[from].map((value, c) => value + (palette[from + 1][c] - value) * (t - from));
       });
-      let total = 0;
       for (let i = 0; i < b.length; i += 4) {
         const r = a[i] - b[i];
         const g = a[i + 1] - b[i + 1];
         const blue = a[i + 2] - b[i + 2];
         const error = (r * r + g * g + blue * blue) / 3;
-        total += error;
         const rgb = ramp[Math.round(Math.sqrt(error))];
         b[i] = rgb[0];
         b[i + 1] = rgb[1];
         b[i + 2] = rgb[2];
       }
       ctx.putImageData(heat, 0, 0);
-      const rmse = Math.sqrt(total / (w * h));
-      return { blob: await encode(canvas, 'png'), rmse, psnr: rmse ? 20 * Math.log10(255 / rmse) : Infinity, w, h };
+      return { blob: await encode(canvas, 'png') };
     } finally {
       close(processed);
       free(canvas);

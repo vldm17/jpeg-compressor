@@ -1,10 +1,38 @@
 const $ = id => document.getElementById(id);
+const iconPaths = {
+  moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
+  sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19m11-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  open: 'M3 19V5h6l2 3h10v11Z',
+  save: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+  split: 'M3 4h18v16H3zM12 4v16',
+  horizontal: 'M3 4h18v16H3zM3 12h18',
+  loupe: 'M14 14l6 6M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z',
+  original: 'M3 5h18v14H3zM6 15l4-4 3 3 2-2 3 3',
+  result: 'M3 5h18v14H3zM8 12l3 3 5-6',
+  heat: 'M4 20v-4m5 4v-8m5 8v-5m5 5V6'
+};
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', iconPaths[name]);
+  svg.append(path);
+  return svg;
+}
+for (const [selector, name] of [
+  ['#open-file', 'open'], ['#save-file', 'save'], ['#loupe-toggle', 'loupe'],
+  ['[data-view="vertical"]', 'split'], ['[data-view="horizontal"]', 'horizontal'],
+  ['[data-view="original"]', 'original'], ['[data-view="result"]', 'result'], ['[data-view="heatmap"]', 'heat']
+]) document.querySelector(selector).prepend(icon(name));
+
 const theme = $('theme');
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 function setTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   theme.setAttribute('aria-pressed', dark);
-  theme.textContent = dark ? 'Тёмная' : 'Светлая';
+  theme.title = dark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
+  theme.replaceChildren(icon(dark ? 'sun' : 'moon'));
   themeMeta.content = dark ? '#101713' : '#f5f8f4';
 }
 setTheme(document.documentElement.dataset.theme === 'dark');
@@ -18,12 +46,8 @@ const ranges = [
   ['scale', 'Масштаб', 1, 100, 100, '%', 'compression'],
   ['passes', 'Проходы JPEG', 1, 16, 1, '×', 'effect'],
   ['block', 'Блоки пикселей', 1, 40, 1, ' px', 'effect'],
-  ['chroma', 'Сдвиг красного и синего', -32, 32, 0, ' px', 'effect'],
   ['saturation', 'Насыщенность', 0, 300, 100, '%', 'effect'],
   ['contrast', 'Контраст', 0, 300, 100, '%', 'effect'],
-  ['grain', 'Зерно', 0, 100, 0, '%', 'extra'],
-  ['lines', 'Строчные полосы', 0, 100, 0, '%', 'extra'],
-  ['jitter', 'Сдвиг строк', 0, 64, 0, ' px', 'extra']
 ];
 for (const [id, label, min, max, value, unit, group] of ranges) {
   const row = document.createElement('label');
@@ -77,7 +101,6 @@ let result = null;
 let analysis = null;
 let revision = 0;
 let loading = 0;
-let activeTab = 'compress';
 let fullView = false;
 let liveAdjustment = false;
 let view = 'vertical';
@@ -170,20 +193,17 @@ function report(message, error = false) {
   $('status').dataset.error = error;
 }
 function needsAnalysis() {
-  return view === 'heatmap' || activeTab === 'metrics';
+  return view === 'heatmap';
 }
 function clearAnalysis() {
   if (analysis) URL.revokeObjectURL(analysis.url);
   analysis = null;
-  for (const id of ['psnr', 'rmse', 'size', 'time']) $('metric-' + id).textContent = '—';
-  $('metric-note').textContent = '';
 }
 function syncActions() {
   const format = $('format').value;
   $('quality').disabled = format === 'png' && Number($('passes').value) === 1;
   $('find-quality').disabled = !source || format === 'png' || Boolean(intent);
   $('save-file').disabled = !source || Boolean(intent);
-  $('metrics-heat').disabled = !source;
   $('loupe-toggle').disabled = !source;
   $('target-hint').hidden = format !== 'png';
   $('target-hint').textContent = format === 'png' ? 'Подбор доступен для JPEG и WebP.' : '';
@@ -199,7 +219,6 @@ function settingsChanged(adjusting) {
   clearAnalysis();
   syncActions();
   refreshView();
-  if (source) report('Настройки изменены');
   requestRender(115);
 }
 function requestRender(delay = 0) {
@@ -225,18 +244,12 @@ function applyResult(rendered, config, version) {
 }
 function reportResult(rendered) {
   const size = rendered.width + ' × ' + rendered.height + ' px';
-  report(rendered.exact ? 'Готово · ' + size + ' · ' + rendered.elapsed + ' мс'
+  report(rendered.exact ? 'Готово · ' + size
     : 'Предпросмотр ' + rendered.sampleWidth + ' × ' + rendered.sampleHeight + ' px · экспорт ' + size);
 }
 function applyAnalysis(measured) {
   clearAnalysis();
   analysis = { url: URL.createObjectURL(measured.blob) };
-  $('metric-psnr').textContent = Number.isFinite(measured.psnr) ? measured.psnr.toFixed(1) + ' дБ' : '∞ дБ';
-  $('metric-rmse').textContent = measured.rmse.toFixed(2);
-  $('metric-size').textContent = measured.w + ' × ' + measured.h;
-  $('metric-time').textContent = measured.elapsed + ' мс';
-  $('metric-note').textContent = result.exact && measured.w === result.width && measured.h === result.height
-    ? '' : 'Метрики рассчитаны по уменьшенной копии.';
   refreshView();
 }
 function save(rendered, config) {
@@ -343,6 +356,7 @@ async function loadFile(file, demo = false) {
   $('empty').hidden = true;
   frame.hidden = false;
   frame.style.setProperty('--ratio', source.width / source.height);
+  scene.parentElement.style.setProperty('--ratio', source.width / source.height);
   $('file-name').textContent = file.name;
   $('file-name').title = file.name;
   $('file-info').textContent = (demo ? 'Пример · ' : '') + source.width + ' × ' + source.height + ' px';
@@ -401,7 +415,6 @@ $('full-view').onclick = () => {
 };
 
 function selectTab(button, focus = false) {
-  activeTab = button.id.slice(4);
   for (const tab of tabs) {
     tab.setAttribute('aria-selected', tab === button);
     tab.tabIndex = tab === button ? 0 : -1;
@@ -444,9 +457,8 @@ function setView(mode) {
   refreshView();
 }
 for (const button of viewButtons) button.onclick = () => setView(button.dataset.view);
-$('metrics-heat').onclick = () => setView('heatmap');
 function setSplit(value) {
-  split = Math.max(.02, Math.min(.98, value));
+  split = Math.max(0, Math.min(1, value));
   frame.style.setProperty('--split', split * 100 + '%');
   divider.setAttribute('aria-valuenow', Math.round(split * 100));
 }
@@ -464,7 +476,7 @@ divider.onpointermove = event => {
   if (divider.hasPointerCapture(event.pointerId)) moveSplit(event);
 };
 divider.onkeydown = event => {
-  const next = { ArrowLeft: split - .02, ArrowUp: split - .02, ArrowRight: split + .02, ArrowDown: split + .02, Home: .02, End: .98 }[event.key];
+  const next = { ArrowLeft: split - .02, ArrowUp: split - .02, ArrowRight: split + .02, ArrowDown: split + .02, Home: 0, End: 1 }[event.key];
   if (next === undefined) return;
   event.preventDefault();
   setSplit(next);
@@ -666,6 +678,35 @@ function renderLens() {
 }
 for (const image of [originalImg, resultImg, inspectedResult]) image.addEventListener('load', renderLensSoon);
 new ResizeObserver(renderLensSoon).observe(scene);
+// Keep native keyboard controls and give touch the entire height of the track.
+for (const input of document.querySelectorAll('input[type="range"]')) {
+  function slide(event) {
+    const rect = input.getBoundingClientRect();
+    const proportion = Math.max(0, Math.min(1, (event.clientX - rect.left - 10) / (rect.width - 20)));
+    const min = Number(input.min);
+    const step = Number(input.step || 1);
+    const value = min + Math.round(proportion * (Number(input.max) - min) / step) * step;
+    const before = input.value;
+    input.value = value;
+    if (input.value !== before) input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  input.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' || !event.isPrimary || input.disabled) return;
+    event.preventDefault();
+    input.setPointerCapture(event.pointerId);
+    slide(event);
+  });
+  input.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' && input.hasPointerCapture(event.pointerId)) slide(event);
+  });
+  for (const eventName of ['pointerup', 'pointercancel']) {
+    input.addEventListener(eventName, event => {
+      if (event.pointerType === 'mouse' || !input.hasPointerCapture(event.pointerId)) return;
+      if (eventName === 'pointerup') slide(event);
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+}
 syncActions();
 const demoBytes = Uint8Array.from(atob(sampleJpeg), character => character.charCodeAt(0));
 loadFile(new File([demoBytes], 'fern.jpg', { type: 'image/jpeg' }), true);
