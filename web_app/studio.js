@@ -2,7 +2,11 @@ const $ = id => document.getElementById(id);
 const iconPaths = {
   moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
   sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19m11-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
-  open: 'M3 19V5h6l2 3h10v11Z',
+  open: 'M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8Z',
+  reset: 'M3 5v6h6M3 11a9 9 0 1 1 2 7',
+  expand: 'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5',
+  collapse: 'M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5',
+  handle: 'M9 8l-4 4 4 4m6-8 4 4-4 4',
   save: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   split: 'M3 4h18v16H3zM12 4v16',
   horizontal: 'M3 4h18v16H3zM3 12h18',
@@ -21,7 +25,7 @@ function icon(name) {
   return svg;
 }
 for (const [selector, name] of [
-  ['#open-file', 'open'], ['#save-file', 'save'], ['#loupe-toggle', 'loupe'],
+  ['#open-file', 'open'], ['#reset', 'reset'], ['#expand', 'expand'], ['#divider span', 'handle'], ['#loupe-toggle', 'loupe'],
   ['[data-view="vertical"]', 'split'], ['[data-view="horizontal"]', 'horizontal'],
   ['[data-view="original"]', 'original'], ['[data-view="result"]', 'result'], ['[data-view="heatmap"]', 'heat']
 ]) document.querySelector(selector).prepend(icon(name));
@@ -33,7 +37,7 @@ function setTheme(dark) {
   theme.setAttribute('aria-pressed', dark);
   theme.title = dark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
   theme.replaceChildren(icon(dark ? 'sun' : 'moon'));
-  themeMeta.content = dark ? '#101713' : '#f5f8f4';
+  themeMeta.content = dark ? '#202220' : '#fafaf8';
 }
 setTheme(document.documentElement.dataset.theme === 'dark');
 theme.onclick = () => {
@@ -50,36 +54,54 @@ const ranges = [
   ['contrast', 'Контраст', 0, 300, 100, '%', 'effect'],
 ];
 for (const [id, label, min, max, value, unit, group] of ranges) {
-  const row = document.createElement('label');
+  const row = document.createElement('div');
   row.className = 'range';
-  row.htmlFor = id;
-  row.append(label);
-  const output = document.createElement('output');
+  const title = document.createElement('label');
+  title.htmlFor = id;
+  title.textContent = label;
+  const field = document.createElement('span');
+  field.className = 'value';
+  const number = document.createElement('input');
+  Object.assign(number, { type: 'number', inputMode: 'numeric', id: id + '-number', min, max, value });
+  number.setAttribute('aria-label', label + ', ' + unit);
+  field.append(number, unit);
   const input = document.createElement('input');
-  input.id = id;
-  input.type = 'range';
-  Object.assign(input, { min, max, value });
-  row.append(output, input);
+  Object.assign(input, { id, type: 'range', min, max, value });
+  row.append(title, field, input);
   $(group + '-ranges').append(row);
-  const show = () => updateRange(input, output, unit);
-  input.addEventListener('input', () => { show(); settingsChanged(true); });
-  input.addEventListener('change', () => { show(); liveAdjustment = false; requestRender(0); });
-  show();
+  input.addEventListener('input', () => { setRange(id, input.value); settingsChanged(true); });
+  input.addEventListener('change', () => { liveAdjustment = false; requestRender(); });
+  number.onfocus = () => number.select();
+  number.oninput = () => {
+    if (!number.value || !number.validity.valid) return;
+    input.value = number.value;
+    updateRange(input);
+    settingsChanged();
+  };
+  number.onblur = () => {
+    const before = input.value;
+    setRange(id, number.value || before);
+    if (before !== input.value) settingsChanged();
+  };
+  number.onkeydown = event => { if (event.key === 'Enter') number.blur(); };
+  updateRange(input);
 }
-function updateRange(input, output, unit) {
+function updateRange(input) {
   const fill = (input.value - input.min) / (input.max - input.min) * 100;
   input.style.setProperty('--fill', fill + '%');
-  output.value = input.value + unit;
 }
 function setRange(id, value) {
-  const range = ranges.find(item => item[0] === id);
   const input = $(id);
   input.value = value;
-  updateRange(input, input.previousElementSibling, range[5]);
+  $(id + '-number').value = input.value;
+  updateRange(input);
+}
+function selectedFormat() {
+  return document.querySelector('input[name="format"]:checked').value;
 }
 function settings() {
   const values = Object.fromEntries(ranges.map(([id]) => [id, Number($(id).value)]));
-  return { ...values, restore: $('restore').checked, format: $('format').value };
+  return { ...values, restore: $('restore').checked, format: selectedFormat() };
 }
 
 const originalImg = $('original-image');
@@ -101,7 +123,6 @@ let result = null;
 let analysis = null;
 let revision = 0;
 let loading = 0;
-let fullView = false;
 let liveAdjustment = false;
 let view = 'vertical';
 let split = .5;
@@ -189,6 +210,7 @@ function cancelRender() {
 initWorker();
 
 function report(message, error = false) {
+  $('status').hidden = !message;
   $('status').textContent = message;
   $('status').dataset.error = error;
 }
@@ -200,19 +222,27 @@ function clearAnalysis() {
   analysis = null;
 }
 function syncActions() {
-  const format = $('format').value;
-  $('quality').disabled = format === 'png' && Number($('passes').value) === 1;
+  const format = selectedFormat();
+  $('target-kb').disabled = format === 'png';
+  $('quality-number').disabled = $('quality').disabled = format === 'png' && Number($('passes').value) === 1;
   $('find-quality').disabled = !source || format === 'png' || Boolean(intent);
   $('save-file').disabled = !source || Boolean(intent);
   $('loupe-toggle').disabled = !source;
   $('target-hint').hidden = format !== 'png';
   $('target-hint').textContent = format === 'png' ? 'Подбор доступен для JPEG и WebP.' : '';
+  const saveLabel = intent?.kind === 'download' ? 'Подготовка…' : 'Скачать ' + labels[format];
+  if ($('save-file').textContent !== saveLabel) $('save-file').replaceChildren(icon('save'), saveLabel);
+  if (!source) return;
   const factor = $('restore').checked ? 1 : Number($('scale').value) / 100;
-  $('full-view').hidden = !source || Math.round(Math.max(source.width, source.height) * factor) <= 1152;
-  $('full-view').setAttribute('aria-pressed', fullView);
+  const width = Math.max(1, Math.round(source.width * factor));
+  const height = Math.max(1, Math.round(source.height * factor));
+  $('dimensions').textContent = width + ' × ' + height + ' px';
 }
 function settingsChanged(adjusting) {
   liveAdjustment = adjusting === true;
+  $('stat-result').textContent = '…';
+  $('stat-change').textContent = '';
+  report('');
   revision++;
   intent = null;
   cancelRender();
@@ -234,18 +264,14 @@ function applyResult(rendered, config, version) {
   const previous = result;
   result = { ...rendered, version, format: config.format, url: URL.createObjectURL(rendered.blob) };
   inspectedResult.src = result.url;
-  $('stat-result').textContent = formatBytes(rendered.blob.size);
-  $('result-size-label').textContent = rendered.exact ? 'Результат' : 'Предпросмотр';
-  const difference = (rendered.blob.size / source.file.size - 1) * 100;
-  $('stat-change').textContent = rendered.exact
-    ? (difference > 0 ? '+' : '') + formatNumber.format(difference) + '%' : '—';
+  if (rendered.exact) {
+    const difference = (rendered.blob.size / source.file.size - 1) * 100;
+    $('stat-result').textContent = formatBytes(rendered.blob.size);
+    $('stat-change').textContent = (difference > 0 ? '+' : '') + formatNumber.format(difference) + '%';
+    $('stat-change').classList.toggle('growth', difference > 0);
+  }
   refreshView();
   if (previous) URL.revokeObjectURL(previous.url);
-}
-function reportResult(rendered) {
-  const size = rendered.width + ' × ' + rendered.height + ' px';
-  report(rendered.exact ? 'Готово · ' + size
-    : 'Предпросмотр ' + rendered.sampleWidth + ' × ' + rendered.sampleHeight + ' px · экспорт ' + size);
 }
 function applyAnalysis(measured) {
   clearAnalysis();
@@ -279,7 +305,6 @@ async function drain() {
       const fitted = await execute({ kind: 'fit', file, settings: config, full: true, target: action.target });
       if (!stillCurrent()) return;
       setRange('quality', fitted.quality);
-      fullView = !$('full-view').hidden;
       clearAnalysis();
       applyResult(fitted, config, version);
       report(fitted.hit
@@ -291,29 +316,30 @@ async function drain() {
         ? result : await execute({ kind: 'render', file, settings: config, full: true });
       if (!stillCurrent()) return;
       if (result !== rendered) {
-        fullView = !$('full-view').hidden;
         clearAnalysis();
         applyResult(rendered, config, version);
       }
       save(rendered, config);
-      report('Файл подготовлен · ' + formatBytes(rendered.blob.size));
-    } else if (result?.version !== version || (fullView && !result.exact)) {
-      report(fullView ? 'Обработка в полном разрешении…' : 'Обработка изображения…');
+      report('');
+    } else if (result?.version !== version || (!liveAdjustment && !result.exact)) {
       const rendered = await execute({
         kind: 'render', file, settings: config,
-        full: fullView && !liveAdjustment
+        full: !liveAdjustment
       });
       if (!stillCurrent()) return;
       clearAnalysis();
       applyResult(rendered, config, version);
-      reportResult(rendered);
+      report('');
     }
     if (stillCurrent() && needsAnalysis() && !liveAdjustment && !analysis && result) {
       const measured = await execute({ kind: 'analyze', file, blob: result.blob });
       if (stillCurrent()) applyAnalysis(measured);
     }
   } catch (error) {
-    if (stillCurrent() && error.message !== 'cancelled') report(error.message || 'Ошибка обработки изображения.', true);
+    if (stillCurrent() && error.message !== 'cancelled') {
+      if (result?.version !== version || !result.exact) $('stat-result').textContent = '—';
+      report(error.message || 'Ошибка обработки изображения.', true);
+    }
   } finally {
     busy = false;
     taskId = 0;
@@ -348,7 +374,6 @@ async function loadFile(file, demo = false) {
   inspectedResult.removeAttribute('src');
   result = null;
   source = { file, width: image.naturalWidth, height: image.naturalHeight };
-  fullView = false;
   split = .5;
   setSplit(.5);
   lensPoint = { x: .5, y: .5 };
@@ -357,7 +382,8 @@ async function loadFile(file, demo = false) {
   frame.hidden = false;
   frame.style.setProperty('--ratio', source.width / source.height);
   scene.parentElement.style.setProperty('--ratio', source.width / source.height);
-  $('file-name').textContent = file.name;
+  $('mobile-name').hidden = demo;
+  $('mobile-name').textContent = $('file-name').textContent = file.name;
   $('file-name').title = file.name;
   $('file-info').textContent = (demo ? 'Пример · ' : '') + source.width + ' × ' + source.height + ' px';
   $('stat-original').textContent = formatBytes(file.size);
@@ -385,7 +411,31 @@ window.addEventListener('drop', event => {
   $('drop-zone').classList.remove('drop-active');
   loadFile(event.dataTransfer.files[0]);
 });
-$('format').onchange = $('restore').onchange = settingsChanged;
+document.querySelector('.formats').onchange = $('restore').onchange = settingsChanged;
+$('reset').onclick = () => {
+  for (const [id, , , , value] of ranges) setRange(id, value);
+  $('restore').checked = false;
+  $('target-form').reset();
+  if (loupeEnabled) $('loupe-toggle').click();
+  for (const id of ['zoom', 'lens-size']) {
+    $(id).value = $(id).defaultValue;
+    $(id).oninput();
+  }
+  $('lens-source').selectedIndex = 0;
+  $('lens-grid').checked = true;
+  $('lens-smooth').checked = false;
+  lensPoint = { x: .5, y: .5 };
+  document.querySelector('input[value="jpeg"]').checked = true;
+  setSplit(.5);
+  setView('vertical');
+  settingsChanged();
+};
+window.addEventListener('paste', event => {
+  const file = [...event.clipboardData.files].find(item => item.type.startsWith('image/'));
+  if (!file) return;
+  event.preventDefault();
+  loadFile(file);
+});
 $('reset-effects').onclick = () => {
   for (const [id, , , , value, , group] of ranges) if (group !== 'compression') setRange(id, value);
   $('restore').checked = false;
@@ -405,14 +455,26 @@ $('save-file').onclick = () => {
   syncActions();
   requestRender();
 };
-$('full-view').onclick = () => {
-  fullView = !fullView;
-  revision++;
-  cancelRender();
-  clearAnalysis();
-  syncActions();
-  requestRender();
+const viewer = document.querySelector('.viewer');
+$('expand').onclick = () => {
+  const expanded = viewer.classList.toggle('expanded');
+  document.querySelector('.masthead').inert = document.querySelector('.sidebar').inert = expanded;
+  const button = $('expand');
+  button.title = expanded ? 'Свернуть фото (Esc)' : 'Развернуть фото';
+  button.setAttribute('aria-label', button.title);
+  button.setAttribute('aria-pressed', expanded);
+  button.replaceChildren(icon(expanded ? 'collapse' : 'expand'));
 };
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && viewer.classList.contains('expanded')) {
+    $('expand').click();
+    $('expand').focus();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.code === 'KeyO') {
+    event.preventDefault();
+    $('file-input').click();
+  }
+});
 
 function selectTab(button, focus = false) {
   for (const tab of tabs) {
@@ -448,7 +510,16 @@ function refreshView() {
     : (labels[result?.format] || '') + (result?.exact === false ? ' · предпросмотр' : '');
   divider.hidden = !separated || loupeEnabled;
   divider.setAttribute('aria-orientation', current === 'horizontal' ? 'vertical' : 'horizontal');
+  syncSplitLabels();
   renderLensSoon();
+}
+function syncSplitLabels() {
+  const mode = frame.dataset.view;
+  if (mode !== 'vertical' && mode !== 'horizontal') return;
+  const extent = mode === 'vertical' ? frame.clientWidth : frame.clientHeight;
+  const space = mode === 'vertical' ? 92 : 46;
+  $('label-original').hidden = split * extent < space;
+  $('label-result').hidden = (1 - split) * extent < (mode === 'vertical' && !result?.exact ? 172 : space);
 }
 function setView(mode) {
   view = mode;
@@ -461,6 +532,7 @@ function setSplit(value) {
   split = Math.max(0, Math.min(1, value));
   frame.style.setProperty('--split', split * 100 + '%');
   divider.setAttribute('aria-valuenow', Math.round(split * 100));
+  syncSplitLabels();
 }
 function moveSplit(event) {
   const rect = frame.getBoundingClientRect();
@@ -521,7 +593,7 @@ $('lens-lock').onclick = () => lockLens(!loupeLocked);
 for (const [id, unit] of [['zoom', '×'], ['lens-size', ' px']]) {
   const input = $(id);
   const output = $(id + '-value');
-  const update = () => { updateRange(input, output, unit); renderLensSoon(); };
+  const update = () => { updateRange(input); output.value = input.value + unit; renderLensSoon(); };
   input.oninput = update;
   update();
 }
@@ -677,7 +749,7 @@ function renderLens() {
   }
 }
 for (const image of [originalImg, resultImg, inspectedResult]) image.addEventListener('load', renderLensSoon);
-new ResizeObserver(renderLensSoon).observe(scene);
+new ResizeObserver(() => { syncSplitLabels(); renderLensSoon(); }).observe(scene);
 // Keep native keyboard controls and give touch the entire height of the track.
 for (const input of document.querySelectorAll('input[type="range"]')) {
   function slide(event) {

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <base href="./web_app/">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f5f8f4">
-<title>JPEG COMRPESSOR</title>
+<meta name="theme-color" content="#fafaf8">
+<title>JPEG COMPRESSOR</title>
 <script>
   try {
     document.documentElement.dataset.theme = localStorage.getItem('jpeg-theme')
@@ -15,106 +15,109 @@
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
-<div class="shell">
-  <main>
-    <div class="masthead">
-      <h1>JPEG COMRPESSOR</h1>
-      <button class="theme" id="theme" type="button" aria-label="Тёмная тема" aria-pressed="false"></button>
+<main id="drop-zone">
+  <header class="masthead">
+    <h1>JPEG COMPRESSOR</h1>
+    <button type="button" class="outline" id="open-file" title="Открыть изображение (Ctrl+O)">Открыть<span>файл</span></button>
+    <input type="file" id="file-input" accept="image/*,.jpg,.jpeg,.png,.webp,.bmp" hidden>
+    <div class="document">
+      <span class="file-name" id="file-name">—</span>
+      <span id="file-info">JPG, PNG, WebP, BMP</span>
     </div>
-    <div class="workspace">
-      <section class="file-panel" id="drop-zone" aria-label="Исходный файл">
-        <div class="file-row">
-          <span class="file-name" id="file-name">—</span>
-          <button type="button" id="open-file">Открыть</button>
-          <input type="file" id="file-input" accept="image/*,.jpg,.jpeg,.png,.webp,.bmp" hidden>
+    <button type="button" id="reset" title="Сбросить настройки" aria-label="Сбросить настройки"><span>Сбросить</span></button>
+    <button type="button" id="theme" aria-label="Тёмная тема" aria-pressed="false"></button>
+  </header>
+  <div class="workspace">
+    <section class="viewer" aria-label="Просмотр изображения">
+      <div class="viewer-tools">
+        <div class="view-modes" role="group" aria-label="Режим просмотра">
+          <button type="button" data-view="vertical" aria-pressed="true" aria-label="Сравнить по вертикали" title="Сравнить по вертикали"><span>Сравнить</span></button>
+          <button type="button" data-view="horizontal" aria-pressed="false" aria-label="Сравнить по горизонтали" title="Сравнить по горизонтали"></button>
+          <button type="button" data-view="original" aria-pressed="false" aria-label="Оригинал" title="Оригинал"><span>Оригинал</span></button>
+          <button type="button" data-view="result" aria-pressed="false" aria-label="Результат" title="Результат"><span>Результат</span></button>
+          <button type="button" data-view="heatmap" aria-pressed="false" aria-label="Карта потерь" title="Карта потерь"><span>Карта потерь</span></button>
         </div>
-        <p class="file-info" id="file-info">JPG, PNG, WebP, BMP</p>
-      </section>
-      <section class="viewer" aria-label="Просмотр изображения">
-        <div class="viewer-tools">
-          <div class="view-modes" role="group" aria-label="Режим просмотра">
-            <button type="button" data-view="vertical" aria-pressed="true">Сравнение</button>
-            <button type="button" data-view="horizontal" aria-pressed="false">Горизонтально</button>
-            <button type="button" data-view="original" aria-pressed="false">Оригинал</button>
-            <button type="button" data-view="result" aria-pressed="false">Результат</button>
-            <button type="button" data-view="heatmap" aria-pressed="false">Потери</button>
+        <button type="button" id="loupe-toggle" aria-label="Лупа" title="Лупа" aria-pressed="false" aria-controls="loupe-options" disabled><span>Лупа</span></button>
+        <button type="button" id="expand" aria-label="Развернуть фото" title="Развернуть фото" aria-pressed="false"></button>
+      </div>
+      <div class="image-deck">
+        <div class="scene" id="scene">
+          <p class="empty" id="empty">Откройте или перетащите изображение</p>
+          <div class="frame" id="frame" data-view="vertical" tabindex="0" aria-label="Изображение" hidden>
+            <img class="original-image" id="original-image" alt="Исходное изображение" draggable="false">
+            <img class="result-image" id="result-image" alt="Результат обработки" draggable="false" hidden>
+            <span class="view-label" id="label-original">Оригинал</span>
+            <span class="view-label" id="label-result" hidden>JPEG</span>
+            <button type="button" class="divider" id="divider" aria-label="Граница сравнения" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span></span></button>
+            <span class="marker" id="marker" hidden></span>
           </div>
-          <button type="button" id="full-view" aria-pressed="false" hidden>Полный кадр</button>
-          <button type="button" class="lens-toggle" id="loupe-toggle" aria-pressed="false" aria-controls="loupe-options" disabled>Лупа</button>
-        </div>
-        <div class="image-deck">
-          <div class="scene" id="scene">
-            <p class="empty" id="empty">Откройте или перетащите изображение</p>
-            <div class="frame" id="frame" data-view="vertical" tabindex="0" aria-label="Изображение" hidden>
-              <img class="original-image" id="original-image" alt="Исходное изображение" draggable="false">
-              <img class="result-image" id="result-image" alt="Результат обработки" draggable="false" hidden>
-              <span class="view-label" id="label-original">Оригинал</span>
-              <span class="view-label" id="label-result" hidden>JPEG</span>
-              <button type="button" class="divider" id="divider" aria-label="Граница сравнения" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></button>
-              <span class="marker" id="marker" hidden></span>
-            </div>
-            <div class="lens" id="lens" hidden>
-              <canvas id="lens-canvas" aria-label="Увеличенный фрагмент"></canvas>
-              <div class="lens-caption" id="lens-caption"></div>
-            </div>
+          <div class="lens" id="lens" hidden>
+            <canvas id="lens-canvas" aria-label="Увеличенный фрагмент"></canvas>
+            <div class="lens-caption" id="lens-caption"></div>
           </div>
         </div>
-        <div class="loupe-options" id="loupe-options" hidden>
-          <div class="loupe-grid">
-            <label class="range" for="zoom">Увеличение <output id="zoom-value">8×</output><input id="zoom" type="range" min="2" max="32" value="8"></label>
-            <label class="range" for="lens-size">Размер <output id="lens-size-value">200 px</output><input id="lens-size" type="range" min="120" max="300" step="10" value="200"></label>
-            <label class="loupe-source">Источник <select id="lens-source"><option value="both">Оба кадра</option><option value="visible">Как на экране</option><option value="original">Оригинал</option><option value="result">Результат</option></select></label>
-          </div>
-          <div class="loupe-actions">
-            <button type="button" id="lens-lock" aria-pressed="false">Закрепить</button>
-            <label class="check"><input id="lens-grid" type="checkbox" checked> Сетка пикселей</label>
-            <label class="check"><input id="lens-smooth" type="checkbox"> Сглаживание</label>
-            <output id="lens-coords">—</output>
-          </div>
+      </div>
+      <div class="loupe-options" id="loupe-options" hidden>
+        <div class="loupe-grid">
+          <label class="range" for="zoom">Увеличение <output id="zoom-value">8×</output><input id="zoom" type="range" min="2" max="32" value="8"></label>
+          <label class="range" for="lens-size">Размер <output id="lens-size-value">200 px</output><input id="lens-size" type="range" min="120" max="300" step="10" value="200"></label>
+          <label class="loupe-source">Источник <select id="lens-source"><option value="both">Оба кадра</option><option value="visible">Как на экране</option><option value="original">Оригинал</option><option value="result">Результат</option></select></label>
         </div>
-        <dl class="image-readout">
-          <div><dt>Исходник</dt><dd id="stat-original">—</dd></div>
-          <div><dt id="result-size-label">Результат</dt><dd id="stat-result">—</dd></div>
-          <div><dt>Разница</dt><dd id="stat-change">—</dd></div>
-        </dl>
-      </section>
+        <div class="loupe-actions">
+          <button type="button" id="lens-lock" aria-pressed="false">Закрепить</button>
+          <label class="check"><input id="lens-grid" type="checkbox" checked> Сетка пикселей</label>
+          <label class="check"><input id="lens-smooth" type="checkbox"> Сглаживание</label>
+          <output id="lens-coords">—</output>
+        </div>
+      </div>
+      <div class="caption">
+        <span class="file-name" id="mobile-name" hidden></span>
+        <span id="dimensions"></span>
+        <span class="key-tip">Удерживайте пробел для просмотра оригинала</span>
+        <a id="sample-credit" href="https://unsplash.com/photos/selective-macro-photography-of-green-fern-cPNPkDqOfF8" target="_blank" rel="noopener">Фото: Heather Shevlin</a>
+      </div>
+    </section>
+    <aside class="sidebar" aria-label="Обработка">
       <section class="controls" aria-label="Настройки изображения">
         <div class="tabs" role="tablist" aria-label="Настройки">
           <button type="button" role="tab" id="tab-compress" aria-controls="panel-compress" aria-selected="true">Сжатие</button>
           <button type="button" role="tab" id="tab-effects" aria-controls="panel-effects" aria-selected="false" tabindex="-1">Искажения</button>
         </div>
         <div class="tab-panel" id="panel-compress" role="tabpanel" aria-labelledby="tab-compress">
+          <fieldset class="formats">
+            <legend>Формат</legend>
+            <label><input type="radio" name="format" value="jpeg" checked>JPEG</label>
+            <label><input type="radio" name="format" value="png">PNG</label>
+            <label><input type="radio" name="format" value="webp">WebP</label>
+          </fieldset>
           <div id="compression-ranges"></div>
           <form id="target-form" class="target">
-            <label for="target-kb">Лимит файла, КБ</label>
-            <input id="target-kb" type="number" min="0.1" max="1000000" step="any" value="200" inputmode="decimal" required>
-            <button id="find-quality" type="submit" disabled>Подобрать</button>
+            <label for="target-kb"><span>Ограничить размер</span><span class="short">Лимит</span></label>
+            <div class="limit"><input id="target-kb" aria-label="Лимит размера в килобайтах" type="number" min="0.1" max="1000000" step="any" value="200" inputmode="decimal" required><span>КБ</span></div>
+            <button class="outline" id="find-quality" type="submit" disabled>Подобрать</button>
           </form>
           <p class="hint" id="target-hint" hidden></p>
         </div>
         <div class="tab-panel" id="panel-effects" role="tabpanel" aria-labelledby="tab-effects" hidden>
           <div id="effect-ranges"></div>
           <label class="check"><input id="restore" type="checkbox"> Восстановить размер без сглаживания</label>
-          <button type="button" id="reset-effects">Сбросить искажения</button>
+          <button type="button" class="outline" id="reset-effects">Сбросить искажения</button>
         </div>
       </section>
       <section class="export" aria-label="Экспорт">
-        <div class="export-row">
-          <select id="format" aria-label="Формат экспорта">
-            <option value="jpeg">JPEG</option><option value="png">PNG</option><option value="webp">WebP</option>
-          </select>
-          <button type="button" class="primary" id="save-file" disabled>Скачать</button>
+        <p id="status" role="status">Загрузка примера…</p>
+        <div class="size-line">
+          <span id="stat-original" aria-label="Исходный размер">—</span>
+          <span class="arrow" aria-hidden="true">→</span>
+          <strong id="stat-result" aria-label="Итоговый размер">—</strong>
+          <span id="stat-change">—</span>
         </div>
+        <button type="button" class="primary" id="save-file" disabled>Скачать</button>
       </section>
-    </div>
-    <p class="status" id="status" role="status">Загрузка примера…</p>
-  </main>
-  <footer class="footer">
-    <div class="footer-links">
-      <a id="sample-credit" href="https://unsplash.com/photos/selective-macro-photography-of-green-fern-cPNPkDqOfF8" target="_blank" rel="noopener">Фото: Heather Shevlin</a>
-    </div>
-  </footer>
-</div>
+    </aside>
+  </div>
+  <div class="drop-message">Отпустите, чтобы открыть фото</div>
+</main>
 <script src="image-engine.js" defer></script>
 <script src="sample.js" defer></script>
 <script src="studio.js" defer></script>
